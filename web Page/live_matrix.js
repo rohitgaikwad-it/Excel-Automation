@@ -4110,6 +4110,9 @@
         if (typeof window.reloadGDPFromMySQL === 'function') {
             tasks.push(window.reloadGDPFromMySQL());
         }
+        if (typeof window.reloadImportExportModule === 'function') {
+            tasks.push(window.reloadImportExportModule({ refresh: true }));
+        }
         if (active && active.id && active.id !== 'page1' && active.id !== 'page2' && active.id !== 'page_out_overview' && active.id !== 'page_out_explorer' && active.id !== 'page_automation') {
             tasks.push(Promise.resolve().then(() => onPageShow(active.id)));
         }
@@ -5041,8 +5044,11 @@
             if (typeof window.switchSection === 'function' && window.currentSection !== 'india') {
                 window.switchSection('india');
             }
-            if (typeof window.showPage === 'function') window.showPage('page_india_subcategories');
-            indiaSubSection.openSubcategory(category, subcategory);
+            if (typeof window.showPage === 'function') window.showPage('page2');
+            if (indiaExplorerCatPicker && category) indiaExplorerCatPicker.setValue(category);
+            const searchEl = document.getElementById('explorer-filter-search');
+            if (searchEl) searchEl.value = subcategory || '';
+            applyIndiaExplorerFilters();
         }
     }
 
@@ -5180,10 +5186,6 @@
             refreshIndiaFinancials();
         } else if (pageId === 'page4') {
             refreshIndiaSchemes();
-        } else if (pageId === 'page6') {
-            refreshIndiaLocationOps();
-        } else if (pageId === 'page_india_subcategories') {
-            indiaSubSection.ensureLoaded();
         } else if (pageId === 'page_out_overview' || pageId === 'page_out_tech') {
             refreshOutDashboard();
         } else if (pageId === 'page_out_explorer') {
@@ -5499,6 +5501,12 @@
                         if (['user_registered', 'user_updated', 'subscription_updated'].includes(msg.event)) {
                             if (window.AuthPortal && typeof window.AuthPortal.handleLiveUserUpdate === 'function') {
                                 window.AuthPortal.handleLiveUserUpdate(msg);
+                            }
+                            return;
+                        }
+                        if (msg.event === 'import_export_updated') {
+                            if (typeof window.reloadImportExportModule === 'function') {
+                                window.reloadImportExportModule();
                             }
                             return;
                         }

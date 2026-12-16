@@ -1416,9 +1416,11 @@
         const outBtn = document.getElementById('sec-btn-out');
         const cmpBtn = document.getElementById('sec-btn-compare');
         const gdpBtn = document.getElementById('sec-btn-gdp');
+        const ieBtn = document.getElementById('sec-btn-import-export');
         if (homeBtn) homeBtn.classList.toggle('d-none', isSuspended);
         if (indiaBtn) indiaBtn.classList.toggle('d-none', isSuspended || effScope === 'international');
         if (gdpBtn) gdpBtn.classList.toggle('d-none', isSuspended || effScope === 'international');
+        if (ieBtn) ieBtn.classList.toggle('d-none', isSuspended);
         if (outBtn) outBtn.classList.toggle('d-none', isSuspended || effScope === 'indian');
         if (cmpBtn) cmpBtn.classList.toggle('d-none', isSuspended || effScope === 'indian' || effScope === 'international');
 
@@ -1478,6 +1480,9 @@
         }
         if (typeof window.reloadGDPFromMySQL === 'function') {
             window.reloadGDPFromMySQL();
+        }
+        if (typeof window.reloadImportExportModule === 'function') {
+            window.reloadImportExportModule();
         }
     }
 

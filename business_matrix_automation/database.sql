@@ -13,6 +13,7 @@ SOURCE database/schema.sql;
 SOURCE database/international_schema.sql;
 SOURCE database/migrations/003_integrated_platform_schema.sql;
 SOURCE database/migrations/004_two_section_excel_integration.sql;
+SOURCE database/migrations/005_import_export_trade_data.sql;
 
 CREATE OR REPLACE VIEW indian_business_ideas AS
 SELECT

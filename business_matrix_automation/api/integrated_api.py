@@ -902,6 +902,8 @@ def create_integrated_routes(
             return denied
         assert user is not None
         try:
+            if request.url.path.endswith("/connect") and hasattr(repo, "invalidate_cache"):
+                repo.invalidate_cache()
             status_data = await asyncio.to_thread(repo.get_database_and_sync_status)
             if "analytics:view_authorized" not in set(user.get("permissions") or []):
                 status_data["recent_error_logs"] = []
@@ -1177,6 +1179,263 @@ def create_integrated_routes(
         discovery_tm.broadcast({"event": "excel_automation_updated", "source": "direct_automation"})
         return JSONResponse({"ok": True, "batch": direct_auto_tm.get_batch_progress()})
 
+    async def import_export_list(request: Request) -> JSONResponse:
+        _user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        qp = request.query_params
+        res = await asyncio.to_thread(
+            repo.query_import_export_records,
+            department=qp.get("department", "All"),
+            trade_type=qp.get("trade_type", "All"),
+            search=qp.get("search", ""),
+            hs_code=qp.get("hs_code", ""),
+            period=qp.get("period", "All"),
+            region=qp.get("region", "All"),
+            limit=max(1, min(2000, int(qp.get("limit", 500)))),
+            offset=max(0, int(qp.get("offset", 0))),
+        )
+        return JSONResponse({"ok": True, **res})
+
+    async def import_export_create(request: Request) -> JSONResponse:
+        user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        try:
+            body: Any = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+        actor = str((user or {}).get("email") or "portal_user")
+        try:
+            if isinstance(body, dict) and isinstance(body.get("records"), list):
+                res = await asyncio.to_thread(
+                    repo.bulk_insert_import_export_records,
+                    body["records"],
+                    created_by=actor,
+                )
+                discovery_tm.broadcast({"event": "import_export_updated", "inserted": res.get("inserted", 0)})
+                _log_act(user, request, "import_export_bulk_added", f"Bulk added {res.get('inserted', 0)} Import/Export records")
+                return JSONResponse({"ok": True, **res}, status_code=201)
+
+            if not isinstance(body, dict):
+                return JSONResponse({"ok": False, "error": "Expected JSON object or {records: [...]}."}, status_code=400)
+
+            created = await asyncio.to_thread(repo.create_import_export_record, body, created_by=actor)
+            discovery_tm.broadcast({"event": "import_export_updated", "department": created.get("department"), "trade_type": created.get("trade_type")})
+            _log_act(
+                user,
+                request,
+                "import_export_added",
+                f"Added {created.get('department')} {created.get('trade_type')} record: {created.get('commodity')}",
+            )
+            return JSONResponse({"ok": True, "item": created}, status_code=201)
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    async def import_export_upload(request: Request) -> JSONResponse:
+        user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        try:
+            form = await request.form()
+            upload_file = form.get("file")
+            if upload_file is None:
+                return JSONResponse({"ok": False, "error": "No 'file' provided in multipart form."}, status_code=400)
+            default_dept = str(form.get("department") or "EIDB").strip().upper()
+            default_flow = str(form.get("trade_type") or "Import").strip().capitalize()
+            try:
+                file_bytes = await upload_file.read()
+                filename = str(getattr(upload_file, "filename", "trade_data.csv") or "trade_data.csv")
+            finally:
+                await upload_file.close()
+
+            def _parse_and_insert() -> Dict[str, Any]:
+                import csv
+                import io
+
+                rows_in: List[Dict[str, Any]] = []
+                low_name = filename.lower()
+                if low_name.endswith(".xlsx") or low_name.endswith(".xlsm"):
+                    import openpyxl
+
+                    wb = openpyxl.load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
+                    ws = wb.active
+                    iter_rows = list(ws.iter_rows(values_only=True))
+                    if not iter_rows:
+                        return {"inserted": 0, "failed_count": 0, "failed": []}
+                    headers = [str(h or "").strip().lower().replace(" ", "_") for h in iter_rows[0]]
+                    for raw_vals in iter_rows[1:]:
+                        if not any(v is not None and str(v).strip() for v in raw_vals):
+                            continue
+                        rows_in.append({headers[i]: (raw_vals[i] if i < len(raw_vals) else "") for i in range(len(headers)) if headers[i]})
+                else:
+                    text = file_bytes.decode("utf-8-sig", errors="replace")
+                    reader = csv.DictReader(io.StringIO(text))
+                    for r in reader:
+                        rows_in.append({str(k or "").strip().lower().replace(" ", "_"): v for k, v in r.items() if k})
+
+                mapped: List[Dict[str, Any]] = []
+                for r in rows_in:
+                    mapped.append({
+                        "department": r.get("department") or r.get("dept") or default_dept,
+                        "trade_type": r.get("trade_type") or r.get("flow") or r.get("type") or default_flow,
+                        "hs_code": r.get("hs_code") or r.get("hscode") or r.get("hs") or "",
+                        "commodity": r.get("commodity") or r.get("product") or r.get("item") or "",
+                        "partner_country": r.get("partner_country") or r.get("country") or r.get("partner") or "",
+                        "region": r.get("region") or "Global",
+                        "period": r.get("period") or r.get("year") or r.get("fy") or "FY 2025-26",
+                        "value_usd_mn": r.get("value_usd_mn") or r.get("usd_mn") or r.get("value_usd") or 0,
+                        "value_inr_cr": r.get("value_inr_cr") or r.get("inr_cr") or r.get("value_inr") or "",
+                        "quantity": r.get("quantity") or r.get("qty") or "",
+                        "yoy_growth_pct": r.get("yoy_growth_pct") or r.get("yoy") or r.get("growth") or 0,
+                        "share_pct": r.get("share_pct") or r.get("share") or 0,
+                        "dept_dimension": r.get("dept_dimension") or r.get("dimension") or r.get("category") or "",
+                        "notes": r.get("notes") or r.get("remarks") or "",
+                    })
+                actor = str((user or {}).get("email") or "portal_upload")
+                return repo.bulk_insert_import_export_records(mapped, created_by=actor)
+
+            res = await asyncio.to_thread(_parse_and_insert)
+            discovery_tm.broadcast({"event": "import_export_updated", "inserted": res.get("inserted", 0)})
+            _log_act(user, request, "import_export_uploaded", f"Uploaded '{filename}' inserted={res.get('inserted', 0)}")
+            return JSONResponse({"ok": True, **res}, status_code=201)
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+    async def import_export_update(request: Request) -> JSONResponse:
+        user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        record_id = int(request.path_params["record_id"])
+        try:
+            body: Dict[str, Any] = await request.json()
+            updated = await asyncio.to_thread(repo.update_import_export_record, record_id, body)
+            if updated is None:
+                return JSONResponse({"ok": False, "error": f"Record #{record_id} not found."}, status_code=404)
+            discovery_tm.broadcast({"event": "import_export_updated", "id": record_id})
+            _log_act(user, request, "import_export_updated", f"Updated Import/Export record #{record_id}")
+            return JSONResponse({"ok": True, "item": updated})
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+        except Exception as exc:
+            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    async def import_export_delete(request: Request) -> JSONResponse:
+        user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        record_id = int(request.path_params["record_id"])
+        deleted = await asyncio.to_thread(repo.delete_import_export_record, record_id)
+        if not deleted:
+            return JSONResponse({"ok": False, "error": f"Record #{record_id} not found."}, status_code=404)
+        discovery_tm.broadcast({"event": "import_export_updated", "deleted_id": record_id})
+        _log_act(user, request, "import_export_deleted", f"Deleted Import/Export record #{record_id}")
+        return JSONResponse({"ok": True, "deleted_id": record_id})
+
+    async def import_export_export_csv(request: Request) -> Response:
+        _user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        import csv
+        import io
+
+        qp = request.query_params
+        res = await asyncio.to_thread(
+            repo.query_import_export_records,
+            department=qp.get("department", "All"),
+            trade_type=qp.get("trade_type", "All"),
+            search=qp.get("search", ""),
+            period=qp.get("period", "All"),
+            region=qp.get("region", "All"),
+            limit=2000,
+            offset=0,
+        )
+        buf = io.StringIO()
+        cols = [
+            "id", "department", "trade_type", "hs_code", "commodity",
+            "partner_country", "region", "period", "value_usd_mn",
+            "value_inr_cr", "quantity", "yoy_growth_pct", "share_pct",
+            "dept_dimension", "notes", "created_at",
+        ]
+        writer = csv.DictWriter(buf, fieldnames=cols)
+        writer.writeheader()
+        for it in res.get("items", []):
+            writer.writerow({c: it.get(c, "") for c in cols})
+        return Response(
+            content=buf.getvalue().encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="business_matrix_import_export.csv"'},
+        )
+
+    async def trade_portal_records(request: Request) -> JSONResponse:
+        _user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        qp = request.query_params
+        if qp.get("refresh") in {"1", "true", "yes"} and hasattr(repo, "invalidate_cache"):
+            repo.invalidate_cache()
+        raw_limit = qp.get("limit") or qp.get("per_page") or "100"
+        limit_val = max(1, min(1000, int(raw_limit)))
+        if "offset" in qp:
+            offset_val = max(0, int(qp.get("offset", 0)))
+        elif "page" in qp:
+            offset_val = max(0, (max(1, int(qp.get("page", 1))) - 1) * limit_val)
+        else:
+            offset_val = 0
+        res = await asyncio.to_thread(
+            repo.query_trade_portal_records,
+            flow=qp.get("flow") or qp.get("trade_type") or "Import",
+            department=qp.get("department", "All"),
+            hs_code=qp.get("hs_code", ""),
+            year=qp.get("year", "All"),
+            limit=limit_val,
+            offset=offset_val,
+        )
+        return JSONResponse({"ok": True, **res})
+
+    async def trade_portal_export(request: Request) -> Response:
+        _user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        if denied:
+            return denied
+        import csv
+        import io
+
+        qp = request.query_params
+        res = await asyncio.to_thread(
+            repo.query_trade_portal_records,
+            flow=qp.get("flow", "Import"),
+            department=qp.get("department", "All"),
+            hs_code=qp.get("hs_code", ""),
+            year=qp.get("year", "All"),
+            limit=5000,
+            offset=0,
+        )
+        flow_lbl = res.get("flow", "Import")
+        val_header = f"{flow_lbl} Value (US $M)"
+        cols = [
+            "department", "hs_code", "financial_year", "chapter_name", "heading_name",
+            "international_subheading", "classification_name", "value_usd_m",
+            "share_pct", "yoy_growth_pct", "trade_quantity", "quantity_unit", "currency",
+        ]
+        headers = [
+            "Department", "HS Code", "Year", "Chapter", "Heading",
+            "International Subheading", "Classification", val_header,
+            "Share (%)", "YoY Growth (%)", "Trade Quantity", "Quantity Unit", "Currency",
+        ]
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(headers)
+        for it in res.get("items", []):
+            writer.writerow([it.get(c, "") if it.get(c) is not None else "" for c in cols])
+        return Response(
+            content=buf.getvalue().encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="Business_Matrix_{flow_lbl}_Trade_Data.csv"'},
+        )
+
     return [
         Route("/", serve_website_index, methods=["GET"]),
         Route("/app_data.js", serve_app_data, methods=["GET"]),
@@ -1236,5 +1495,13 @@ def create_integrated_routes(
         Route("/api/excel-automation/rows/update-and-sync", direct_automation_research, methods=["POST"]),
         Route("/api/excel-automation/run", direct_automation_run, methods=["POST"]),
         Route("/api/excel-automation/batch/{action:str}", direct_automation_batch_action, methods=["POST"]),
+        Route("/api/import-export", import_export_list, methods=["GET"]),
+        Route("/api/import-export", import_export_create, methods=["POST"]),
+        Route("/api/import-export/upload", import_export_upload, methods=["POST"]),
+        Route("/api/import-export/export", import_export_export_csv, methods=["GET"]),
+        Route("/api/import-export/{record_id:int}", import_export_update, methods=["PUT"]),
+        Route("/api/import-export/{record_id:int}", import_export_delete, methods=["DELETE"]),
+        Route("/api/trade/records", trade_portal_records, methods=["GET"]),
+        Route("/api/trade/export", trade_portal_export, methods=["GET"]),
         Route("/api/events", sse_events, methods=["GET"]),
     ]

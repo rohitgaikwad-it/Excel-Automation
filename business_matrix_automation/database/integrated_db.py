@@ -448,6 +448,28 @@ class IntegratedMatrixRepository:
                         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )"""
                 )
+                conn.execute(
+                    """CREATE TABLE IF NOT EXISTS import_export_trade_data (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        department TEXT NOT NULL,
+                        trade_type TEXT NOT NULL,
+                        hs_code TEXT NOT NULL DEFAULT '',
+                        commodity TEXT NOT NULL,
+                        partner_country TEXT NOT NULL,
+                        region TEXT NOT NULL DEFAULT 'Global',
+                        period TEXT NOT NULL DEFAULT 'FY 2025-26',
+                        value_usd_mn REAL NOT NULL DEFAULT 0,
+                        value_inr_cr REAL NOT NULL DEFAULT 0,
+                        quantity TEXT NOT NULL DEFAULT '',
+                        yoy_growth_pct REAL NOT NULL DEFAULT 0,
+                        share_pct REAL NOT NULL DEFAULT 0,
+                        dept_dimension TEXT NOT NULL DEFAULT '',
+                        notes TEXT,
+                        created_by TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    )"""
+                )
                 conn.commit()
             finally:
                 conn.close()
@@ -507,12 +529,38 @@ class IntegratedMatrixRepository:
                             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
                         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"""
                     )
+                    cur.execute(
+                        """CREATE TABLE IF NOT EXISTS import_export_trade_data (
+                            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                            department VARCHAR(32) NOT NULL,
+                            trade_type VARCHAR(16) NOT NULL,
+                            hs_code VARCHAR(32) NOT NULL DEFAULT '',
+                            commodity VARCHAR(255) NOT NULL,
+                            partner_country VARCHAR(128) NOT NULL,
+                            region VARCHAR(128) NOT NULL DEFAULT 'Global',
+                            period VARCHAR(64) NOT NULL DEFAULT 'FY 2025-26',
+                            value_usd_mn DOUBLE NOT NULL DEFAULT 0,
+                            value_inr_cr DOUBLE NOT NULL DEFAULT 0,
+                            quantity VARCHAR(64) NOT NULL DEFAULT '',
+                            yoy_growth_pct DOUBLE NOT NULL DEFAULT 0,
+                            share_pct DOUBLE NOT NULL DEFAULT 0,
+                            dept_dimension VARCHAR(128) NOT NULL DEFAULT '',
+                            notes TEXT NULL,
+                            created_by VARCHAR(160) NOT NULL DEFAULT '',
+                            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                            INDEX idx_ie_dept_flow (department, trade_type),
+                            INDEX idx_ie_country (partner_country),
+                            INDEX idx_ie_period (period)
+                        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"""
+                    )
                 conn.commit()
             finally:
                 conn.close()
 
         self._seed_default_sectors()
         self._seed_gdp_sectors_if_empty()
+        self._seed_import_export_if_empty()
         if backfill_existing:
             self.backfill_existing_india_taxonomy()
         from database.auth_db import AuthRepository
@@ -3723,6 +3771,629 @@ class IntegratedMatrixRepository:
             "investment": inv_summary,
             "primary_idea": primary,
             "ideas": ideas,
+        }
+
+    # =========================================================================
+    # IMPORT & EXPORT TRADE INTELLIGENCE (EIDB, FTSPCC, FTPA)
+    # =========================================================================
+    VALID_IE_DEPARTMENTS: Tuple[str, ...] = ("EIDB", "FTSPCC", "FTPA")
+    VALID_IE_TRADE_TYPES: Tuple[str, ...] = ("Import", "Export")
+
+    @classmethod
+    def normalize_ie_record(cls, raw: Dict[str, Any], created_by: str = "") -> Dict[str, Any]:
+        """Validate and normalize an Import/Export trade record for EIDB, FTSPCC, or FTPA."""
+        dept_raw = str(raw.get("department") or "").strip().upper()
+        if dept_raw not in cls.VALID_IE_DEPARTMENTS:
+            raise ValueError("Department must be one of: EIDB, FTSPCC, FTPA.")
+
+        flow_raw = str(raw.get("trade_type") or "").strip().lower()
+        if flow_raw in {"import", "imp", "in"}:
+            trade_type = "Import"
+        elif flow_raw in {"export", "exp", "out"}:
+            trade_type = "Export"
+        else:
+            raise ValueError("Trade type must be Import or Export.")
+
+        commodity = str(raw.get("commodity") or "").strip()
+        partner_country = str(raw.get("partner_country") or "").strip()
+        if not commodity or not partner_country:
+            raise ValueError("Commodity and Partner Country are required.")
+
+        def _num(val: Any, default: float = 0.0) -> float:
+            try:
+                if val is None or str(val).strip() == "":
+                    return default
+                return round(float(val), 2)
+            except (TypeError, ValueError):
+                return default
+
+        usd_mn = max(0.0, _num(raw.get("value_usd_mn"), 0.0))
+        inr_cr = _num(raw.get("value_inr_cr"), -1.0)
+        if inr_cr < 0:
+            inr_cr = round(usd_mn * 8.45, 2)
+
+        return {
+            "department": dept_raw,
+            "trade_type": trade_type,
+            "hs_code": str(raw.get("hs_code") or "").strip()[:32],
+            "commodity": commodity[:255],
+            "partner_country": partner_country[:128],
+            "region": (str(raw.get("region") or "Global").strip() or "Global")[:128],
+            "period": (str(raw.get("period") or "FY 2025-26").strip() or "FY 2025-26")[:64],
+            "value_usd_mn": usd_mn,
+            "value_inr_cr": max(0.0, inr_cr),
+            "quantity": str(raw.get("quantity") or "").strip()[:64],
+            "yoy_growth_pct": _num(raw.get("yoy_growth_pct"), 0.0),
+            "share_pct": max(0.0, _num(raw.get("share_pct"), 0.0)),
+            "dept_dimension": str(raw.get("dept_dimension") or "").strip()[:128],
+            "notes": str(raw.get("notes") or "").strip()[:1000],
+            "created_by": str(created_by or raw.get("created_by") or "").strip()[:160],
+        }
+
+    def _seed_import_export_if_empty(self) -> None:
+        """Seed initial reference Import/Export trade records for EIDB, FTSPCC, and FTPA if empty."""
+        try:
+            with self._tx() as (cur, _ph):
+                cur.execute("SELECT COUNT(*) AS cnt FROM import_export_trade_data")
+                row = cur.fetchone()
+                cnt = int(row["cnt"] if isinstance(row, dict) else row[0])
+                if cnt > 0:
+                    return
+        except Exception:
+            return
+
+        starter_rows = [
+            # EIDB — Export Import Data Bank (Imports)
+            {"department": "EIDB", "trade_type": "Import", "hs_code": "2709", "commodity": "Petroleum Oils & Crude", "partner_country": "Iraq", "region": "Middle East (GCC)", "period": "FY 2024-25", "value_usd_mn": 29840.5, "value_inr_cr": 252152.2, "quantity": "49.2 MMT", "yoy_growth_pct": 4.2, "share_pct": 18.4, "dept_dimension": "Ch. 27 - Mineral Fuels", "notes": "DGCI&S Annual EIDB Reference"},
+            {"department": "EIDB", "trade_type": "Import", "hs_code": "7108", "commodity": "Gold (Unwrought & Semi-Manufactured)", "partner_country": "Switzerland", "region": "Europe (Non-EU)", "period": "FY 2024-25", "value_usd_mn": 19420.0, "value_inr_cr": 164099.0, "quantity": "265 MT", "yoy_growth_pct": 11.8, "share_pct": 12.1, "dept_dimension": "Ch. 71 - Precious Metals", "notes": "DGCI&S Annual EIDB Reference"},
+            {"department": "EIDB", "trade_type": "Import", "hs_code": "8542", "commodity": "Electronic Integrated Circuits", "partner_country": "China", "region": "East Asia", "period": "FY 2024-25", "value_usd_mn": 14890.4, "value_inr_cr": 125823.9, "quantity": "4.6B Units", "yoy_growth_pct": 16.5, "share_pct": 9.3, "dept_dimension": "Ch. 85 - Electrical Machinery", "notes": "DGCI&S Annual EIDB Reference"},
+            {"department": "EIDB", "trade_type": "Import", "hs_code": "2701", "commodity": "Coking Coal & Briquettes", "partner_country": "Australia", "region": "Oceania", "period": "FY 2024-25", "value_usd_mn": 9120.8, "value_inr_cr": 77070.8, "quantity": "34.8 MMT", "yoy_growth_pct": -3.4, "share_pct": 5.7, "dept_dimension": "Ch. 27 - Mineral Fuels", "notes": "DGCI&S Annual EIDB Reference"},
+            # EIDB — Export Import Data Bank (Exports)
+            {"department": "EIDB", "trade_type": "Export", "hs_code": "2710", "commodity": "Refined Petroleum Products", "partner_country": "Netherlands", "region": "Europe (EU)", "period": "FY 2024-25", "value_usd_mn": 16450.2, "value_inr_cr": 139004.2, "quantity": "21.4 MMT", "yoy_growth_pct": 7.6, "share_pct": 13.8, "dept_dimension": "Ch. 27 - Mineral Fuels", "notes": "DGCI&S Annual EIDB Reference"},
+            {"department": "EIDB", "trade_type": "Export", "hs_code": "8517", "commodity": "Smartphones & Telecom Apparatus", "partner_country": "United States", "region": "North America", "period": "FY 2024-25", "value_usd_mn": 11280.6, "value_inr_cr": 95321.1, "quantity": "42.5M Units", "yoy_growth_pct": 34.2, "share_pct": 9.5, "dept_dimension": "Ch. 85 - Electrical Machinery", "notes": "PLI Electronics Export Surge"},
+            {"department": "EIDB", "trade_type": "Export", "hs_code": "3004", "commodity": "Pharmaceutical Formulations", "partner_country": "United States", "region": "North America", "period": "FY 2024-25", "value_usd_mn": 8740.0, "value_inr_cr": 73853.0, "quantity": "185K MT", "yoy_growth_pct": 12.1, "share_pct": 7.4, "dept_dimension": "Ch. 30 - Pharmaceutical Products", "notes": "DGCI&S Annual EIDB Reference"},
+            {"department": "EIDB", "trade_type": "Export", "hs_code": "7102", "commodity": "Cut & Polished Diamonds", "partner_country": "United Arab Emirates", "region": "Middle East (GCC)", "period": "FY 2024-25", "value_usd_mn": 7630.3, "value_inr_cr": 64476.0, "quantity": "14.2M Carats", "yoy_growth_pct": -4.8, "share_pct": 6.4, "dept_dimension": "Ch. 71 - Gems & Jewellery", "notes": "India-UAE CEPA Corridor"},
+            # FTSPCC — Monthly Foreign Trade Statistics (Imports)
+            {"department": "FTSPCC", "trade_type": "Import", "hs_code": "8471", "commodity": "Automatic Data Processing Machines", "partner_country": "Singapore", "region": "ASEAN", "period": "Nov 2025", "value_usd_mn": 1420.5, "value_inr_cr": 12003.2, "quantity": "2.1M Units", "yoy_growth_pct": 14.9, "share_pct": 11.2, "dept_dimension": "Monthly Commodity × Country", "notes": "FTSPCC Monthly Provisional"},
+            {"department": "FTSPCC", "trade_type": "Import", "hs_code": "2902", "commodity": "Cyclic Hydrocarbons & Organic Chemicals", "partner_country": "South Korea", "region": "East Asia", "period": "Nov 2025", "value_usd_mn": 980.4, "value_inr_cr": 8284.4, "quantity": "710K MT", "yoy_growth_pct": 6.3, "share_pct": 7.7, "dept_dimension": "Region-wise ASEAN/East Asia", "notes": "FTSPCC Monthly Provisional"},
+            {"department": "FTSPCC", "trade_type": "Import", "hs_code": "1511", "commodity": "Crude Palm Oil & Edible Oils", "partner_country": "Indonesia", "region": "ASEAN", "period": "Nov 2025", "value_usd_mn": 1165.0, "value_inr_cr": 9844.3, "quantity": "1.05 MMT", "yoy_growth_pct": 9.1, "share_pct": 9.2, "dept_dimension": "Custom Country Group (ASEAN)", "notes": "FTSPCC Monthly Provisional"},
+            {"department": "FTSPCC", "trade_type": "Import", "hs_code": "8802", "commodity": "Aircraft & Aerospace Components", "partner_country": "France", "region": "Europe (EU)", "period": "Nov 2025", "value_usd_mn": 890.2, "value_inr_cr": 7522.2, "quantity": "18 Units", "yoy_growth_pct": 21.4, "share_pct": 7.0, "dept_dimension": "Commodity × Country Matrix", "notes": "FTSPCC Monthly Provisional"},
+            # FTSPCC — Monthly Foreign Trade Statistics (Exports)
+            {"department": "FTSPCC", "trade_type": "Export", "hs_code": "8703", "commodity": "Motor Cars & Passenger Vehicles", "partner_country": "South Africa", "region": "Africa", "period": "Nov 2025", "value_usd_mn": 845.6, "value_inr_cr": 7145.3, "quantity": "76,400 Units", "yoy_growth_pct": 15.8, "share_pct": 8.9, "dept_dimension": "Monthly Commodity × Country", "notes": "FTSPCC Monthly Provisional"},
+            {"department": "FTSPCC", "trade_type": "Export", "hs_code": "1006", "commodity": "Basmati & Non-Basmati Rice", "partner_country": "Saudi Arabia", "region": "Middle East (GCC)", "period": "Nov 2025", "value_usd_mn": 1090.3, "value_inr_cr": 9213.0, "quantity": "1.18 MMT", "yoy_growth_pct": 18.2, "share_pct": 11.5, "dept_dimension": "Custom Country Group (GCC)", "notes": "FTSPCC Monthly Provisional"},
+            {"department": "FTSPCC", "trade_type": "Export", "hs_code": "7208", "commodity": "Flat-Rolled Iron & Alloy Steel", "partner_country": "Italy", "region": "Europe (EU)", "period": "Nov 2025", "value_usd_mn": 720.1, "value_inr_cr": 6084.8, "quantity": "890K MT", "yoy_growth_pct": -2.1, "share_pct": 7.6, "dept_dimension": "Region-wise EU Matrix", "notes": "FTSPCC Monthly Provisional"},
+            {"department": "FTSPCC", "trade_type": "Export", "hs_code": "5205", "commodity": "Cotton Yarn & Woven Textiles", "partner_country": "Bangladesh", "region": "South Asia", "period": "Nov 2025", "value_usd_mn": 640.8, "value_inr_cr": 5414.8, "quantity": "195K MT", "yoy_growth_pct": 5.4, "share_pct": 6.8, "dept_dimension": "Monthly Commodity × Country", "notes": "FTSPCC Monthly Provisional"},
+            # FTPA — Foreign Trade Performance Analysis (Imports)
+            {"department": "FTPA", "trade_type": "Import", "hs_code": "8504", "commodity": "Electrical Transformers & Inverters", "partner_country": "Germany", "region": "Europe (EU)", "period": "FY 2025-26", "value_usd_mn": 2340.0, "value_inr_cr": 19773.0, "quantity": "142K Units", "yoy_growth_pct": 13.7, "share_pct": 10.4, "dept_dimension": "Top-N Capital Goods Group", "notes": "FTPA Performance Matrix"},
+            {"department": "FTPA", "trade_type": "Import", "hs_code": "3102", "commodity": "Nitrogenous & Potassic Fertilizers", "partner_country": "Russia", "region": "CIS & Eurasia", "period": "FY 2025-26", "value_usd_mn": 3180.5, "value_inr_cr": 26875.2, "quantity": "7.4 MMT", "yoy_growth_pct": 8.9, "share_pct": 14.1, "dept_dimension": "Region × Country Performance", "notes": "FTPA Performance Matrix"},
+            {"department": "FTPA", "trade_type": "Import", "hs_code": "9018", "commodity": "Medical & Surgical Instruments", "partner_country": "Japan", "region": "East Asia", "period": "FY 2025-26", "value_usd_mn": 1560.2, "value_inr_cr": 13183.7, "quantity": "310K Units", "yoy_growth_pct": 10.5, "share_pct": 6.9, "dept_dimension": "High-Growth Import Sector", "notes": "FTPA Performance Matrix"},
+            # FTPA — Foreign Trade Performance Analysis (Exports)
+            {"department": "FTPA", "trade_type": "Export", "hs_code": "8411", "commodity": "Turbo-Jets & Precision Engineering", "partner_country": "United Kingdom", "region": "Europe (Non-EU)", "period": "FY 2025-26", "value_usd_mn": 2890.4, "value_inr_cr": 24423.9, "quantity": "6,840 Units", "yoy_growth_pct": 22.6, "share_pct": 12.8, "dept_dimension": "Top-10 Engineering Group", "notes": "FTPA Top-N Country-Commodity"},
+            {"department": "FTPA", "trade_type": "Export", "hs_code": "3808", "commodity": "Agrochemicals & Crop Protection", "partner_country": "Brazil", "region": "Latin America", "period": "FY 2025-26", "value_usd_mn": 1945.0, "value_inr_cr": 16435.3, "quantity": "285K MT", "yoy_growth_pct": 17.3, "share_pct": 8.6, "dept_dimension": "Emerging Market Hub", "notes": "FTPA Region × Country Growth"},
+            {"department": "FTPA", "trade_type": "Export", "hs_code": "6204", "commodity": "Ready-Made Garments & Apparel", "partner_country": "United Arab Emirates", "region": "Middle East (GCC)", "period": "FY 2025-26", "value_usd_mn": 2110.8, "value_inr_cr": 17836.3, "quantity": "148M Pieces", "yoy_growth_pct": 9.4, "share_pct": 9.3, "dept_dimension": "Top-10 Textile Group", "notes": "FTPA Performance Matrix"},
+        ]
+        try:
+            self.bulk_insert_import_export_records(starter_rows, created_by="system_seed")
+        except Exception as exc:
+            logger.warning("Failed seeding import_export_trade_data: %s", exc)
+
+    def create_import_export_record(self, raw: Dict[str, Any], created_by: str = "") -> Dict[str, Any]:
+        """Insert a single Import or Export record under EIDB, FTSPCC, or FTPA."""
+        rec = self.normalize_ie_record(raw, created_by=created_by)
+        with self._tx() as (cur, ph):
+            cur.execute(
+                f"""INSERT INTO import_export_trade_data (
+                    department, trade_type, hs_code, commodity, partner_country,
+                    region, period, value_usd_mn, value_inr_cr, quantity,
+                    yoy_growth_pct, share_pct, dept_dimension, notes, created_by
+                ) VALUES ({', '.join([ph] * 15)})""",
+                (
+                    rec["department"],
+                    rec["trade_type"],
+                    rec["hs_code"],
+                    rec["commodity"],
+                    rec["partner_country"],
+                    rec["region"],
+                    rec["period"],
+                    rec["value_usd_mn"],
+                    rec["value_inr_cr"],
+                    rec["quantity"],
+                    rec["yoy_growth_pct"],
+                    rec["share_pct"],
+                    rec["dept_dimension"],
+                    rec["notes"],
+                    rec["created_by"],
+                ),
+            )
+            new_id = int(cur.lastrowid or 0)
+            cur.execute(f"SELECT * FROM import_export_trade_data WHERE id = {ph}", (new_id,))
+            row = cur.fetchone()
+            return dict(row) if row else {"id": new_id, **rec}
+
+    def bulk_insert_import_export_records(
+        self,
+        records: List[Dict[str, Any]],
+        created_by: str = "",
+    ) -> Dict[str, Any]:
+        """Bulk insert Import/Export rows and return inserted + failed counts."""
+        inserted = 0
+        failed: List[Dict[str, Any]] = []
+        normalized_rows: List[Dict[str, Any]] = []
+        for idx, raw in enumerate(records, start=1):
+            try:
+                normalized_rows.append(self.normalize_ie_record(raw, created_by=created_by))
+            except Exception as exc:
+                failed.append({"row": idx, "error": str(exc)})
+
+        if normalized_rows:
+            with self._tx() as (cur, ph):
+                sql = (
+                    f"INSERT INTO import_export_trade_data ("
+                    "department, trade_type, hs_code, commodity, partner_country, "
+                    "region, period, value_usd_mn, value_inr_cr, quantity, "
+                    "yoy_growth_pct, share_pct, dept_dimension, notes, created_by"
+                    f") VALUES ({', '.join([ph] * 15)})"
+                )
+                for rec in normalized_rows:
+                    cur.execute(
+                        sql,
+                        (
+                            rec["department"],
+                            rec["trade_type"],
+                            rec["hs_code"],
+                            rec["commodity"],
+                            rec["partner_country"],
+                            rec["region"],
+                            rec["period"],
+                            rec["value_usd_mn"],
+                            rec["value_inr_cr"],
+                            rec["quantity"],
+                            rec["yoy_growth_pct"],
+                            rec["share_pct"],
+                            rec["dept_dimension"],
+                            rec["notes"],
+                            rec["created_by"],
+                        ),
+                    )
+                    inserted += 1
+        return {"inserted": inserted, "failed_count": len(failed), "failed": failed[:25]}
+
+    def update_import_export_record(self, record_id: int, raw: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Update an existing Import/Export record by ID."""
+        rec = self.normalize_ie_record(raw)
+        with self._tx() as (cur, ph):
+            cur.execute(f"SELECT id FROM import_export_trade_data WHERE id = {ph}", (int(record_id),))
+            if not cur.fetchone():
+                return None
+            cur.execute(
+                f"""UPDATE import_export_trade_data SET
+                    department = {ph},
+                    trade_type = {ph},
+                    hs_code = {ph},
+                    commodity = {ph},
+                    partner_country = {ph},
+                    region = {ph},
+                    period = {ph},
+                    value_usd_mn = {ph},
+                    value_inr_cr = {ph},
+                    quantity = {ph},
+                    yoy_growth_pct = {ph},
+                    share_pct = {ph},
+                    dept_dimension = {ph},
+                    notes = {ph},
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = {ph}""",
+                (
+                    rec["department"],
+                    rec["trade_type"],
+                    rec["hs_code"],
+                    rec["commodity"],
+                    rec["partner_country"],
+                    rec["region"],
+                    rec["period"],
+                    rec["value_usd_mn"],
+                    rec["value_inr_cr"],
+                    rec["quantity"],
+                    rec["yoy_growth_pct"],
+                    rec["share_pct"],
+                    rec["dept_dimension"],
+                    rec["notes"],
+                    int(record_id),
+                ),
+            )
+            cur.execute(f"SELECT * FROM import_export_trade_data WHERE id = {ph}", (int(record_id),))
+            row = cur.fetchone()
+            return dict(row) if row else None
+
+    def delete_import_export_record(self, record_id: int) -> bool:
+        """Delete an Import/Export record by ID."""
+        with self._tx() as (cur, ph):
+            cur.execute(f"DELETE FROM import_export_trade_data WHERE id = {ph}", (int(record_id),))
+            return bool(cur.rowcount)
+
+    def query_import_export_records(
+        self,
+        department: str = "All",
+        trade_type: str = "All",
+        search: str = "",
+        hs_code: str = "",
+        period: str = "All",
+        region: str = "All",
+        limit: int = 500,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """Query Import & Export records with department/flow/period/region filters and summary."""
+        clauses: List[str] = ["1=1"]
+        params: List[Any] = []
+
+        dept_clean = str(department or "All").strip().upper()
+        if dept_clean not in {"ALL", ""}:
+            clauses.append("department = {ph}")
+            params.append(dept_clean)
+
+        flow_clean = str(trade_type or "All").strip().lower()
+        if flow_clean in {"import", "export"}:
+            clauses.append("LOWER(trade_type) = {ph}")
+            params.append(flow_clean)
+
+        period_clean = str(period or "All").strip()
+        if period_clean and period_clean.lower() != "all":
+            clauses.append("period = {ph}")
+            params.append(period_clean)
+
+        region_clean = str(region or "All").strip()
+        if region_clean and region_clean.lower() != "all":
+            clauses.append("region = {ph}")
+            params.append(region_clean)
+
+        hs_clean = str(hs_code or "").strip().replace(".", "").replace(" ", "").lower()
+        if hs_clean:
+            clauses.append("REPLACE(REPLACE(LOWER(hs_code), '.', ''), ' ', '') LIKE {ph}")
+            params.append(f"{hs_clean}%")
+
+        q_clean = str(search or "").strip().lower()
+        if q_clean:
+            like = f"%{q_clean}%"
+            clauses.append(
+                "(LOWER(commodity) LIKE {ph} OR LOWER(hs_code) LIKE {ph} OR LOWER(partner_country) LIKE {ph} "
+                "OR LOWER(region) LIKE {ph} OR LOWER(dept_dimension) LIKE {ph} OR LOWER(COALESCE(notes, '')) LIKE {ph})"
+            )
+            params.extend([like] * 6)
+
+        with self._tx() as (cur, ph):
+            where_sql = " AND ".join(c.replace("{ph}", ph) for c in clauses)
+            cur.execute(f"SELECT COUNT(*) AS cnt FROM import_export_trade_data WHERE {where_sql}", tuple(params))
+            tot_row = cur.fetchone()
+            total = int(tot_row["cnt"] if isinstance(tot_row, dict) else tot_row[0])
+
+            cur.execute(
+                f"""SELECT * FROM import_export_trade_data
+                WHERE {where_sql}
+                ORDER BY id DESC
+                LIMIT {ph} OFFSET {ph}""",
+                (*params, int(limit), int(offset)),
+            )
+            items = [dict(r) for r in cur.fetchall()]
+
+            cur.execute(
+                """SELECT
+                    department,
+                    trade_type,
+                    COUNT(*) AS record_count,
+                    COALESCE(SUM(value_usd_mn), 0) AS total_usd_mn,
+                    COALESCE(SUM(value_inr_cr), 0) AS total_inr_cr
+                FROM import_export_trade_data
+                GROUP BY department, trade_type"""
+            )
+            agg_rows = [dict(r) for r in cur.fetchall()]
+
+            cur.execute("SELECT DISTINCT period FROM import_export_trade_data ORDER BY period DESC")
+            periods = [str(r["period"] if isinstance(r, dict) else r[0]) for r in cur.fetchall() if (r["period"] if isinstance(r, dict) else r[0])]
+
+            cur.execute("SELECT DISTINCT region FROM import_export_trade_data ORDER BY region ASC")
+            regions = [str(r["region"] if isinstance(r, dict) else r[0]) for r in cur.fetchall() if (r["region"] if isinstance(r, dict) else r[0])]
+
+        dept_summary: Dict[str, Dict[str, Any]] = {
+            d: {
+                "department": d,
+                "import_count": 0,
+                "export_count": 0,
+                "import_usd_mn": 0.0,
+                "export_usd_mn": 0.0,
+                "import_inr_cr": 0.0,
+                "export_inr_cr": 0.0,
+                "trade_balance_usd_mn": 0.0,
+            }
+            for d in self.VALID_IE_DEPARTMENTS
+        }
+        for r in agg_rows:
+            d = str(r.get("department") or "").upper()
+            t = str(r.get("trade_type") or "").lower()
+            if d not in dept_summary:
+                continue
+            if t == "import":
+                dept_summary[d]["import_count"] = int(r.get("record_count") or 0)
+                dept_summary[d]["import_usd_mn"] = round(float(r.get("total_usd_mn") or 0.0), 2)
+                dept_summary[d]["import_inr_cr"] = round(float(r.get("total_inr_cr") or 0.0), 2)
+            elif t == "export":
+                dept_summary[d]["export_count"] = int(r.get("record_count") or 0)
+                dept_summary[d]["export_usd_mn"] = round(float(r.get("total_usd_mn") or 0.0), 2)
+                dept_summary[d]["export_inr_cr"] = round(float(r.get("total_inr_cr") or 0.0), 2)
+        for d_stats in dept_summary.values():
+            d_stats["trade_balance_usd_mn"] = round(
+                d_stats["export_usd_mn"] - d_stats["import_usd_mn"], 2
+            )
+
+        return {
+            "items": items,
+            "total": total,
+            "departments": dept_summary,
+            "periods": periods,
+            "regions": regions,
+        }
+
+    def _has_tradestat_tables(self, cur: Any) -> bool:
+        """Return True when production `import_data` and `export_data` tables exist."""
+        try:
+            if self.is_sqlite:
+                cur.execute(
+                    "SELECT COUNT(*) AS cnt FROM sqlite_master WHERE type='table' AND name IN ('import_data', 'export_data')"
+                )
+            else:
+                cur.execute(
+                    """SELECT COUNT(*) AS cnt FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('import_data', 'export_data')"""
+                )
+            row = cur.fetchone()
+            cnt = int(row["cnt"] if isinstance(row, dict) else row[0])
+            return cnt == 2
+        except Exception:
+            return False
+
+    @staticmethod
+    def _to_float_or_none(val: Any) -> Optional[float]:
+        if val is None or val == "":
+            return None
+        try:
+            return float(val)
+        except (TypeError, ValueError):
+            return None
+
+    def query_trade_portal_records(
+        self,
+        flow: str = "Import",
+        department: str = "All",
+        hs_code: str = "",
+        year: str = "All",
+        limit: int = 100,
+        offset: int = 0,
+    ) -> Dict[str, Any]:
+        """Query live `import_data` / `export_data` tables (EIDB, FTSPCC, FTPA) with HS code & year filtering."""
+        flow_clean = "Export" if str(flow or "").strip().lower() == "export" else "Import"
+        table_name = "export_data" if flow_clean == "Export" else "import_data"
+        val_col = "export_value_usd_m" if flow_clean == "Export" else "import_value_usd_m"
+        dept_clean = str(department or "All").strip().upper()
+        hs_clean = "".join(ch for ch in str(hs_code or "").strip().upper() if ch.isalnum())
+        year_clean = str(year or "All").strip()
+
+        with self._tx() as (cur, ph):
+            has_prod = self._has_tradestat_tables(cur)
+            if not has_prod:
+                # Fallback to `import_export_trade_data` when dedicated trade tables are not present
+                fallback = self.query_import_export_records(
+                    department=dept_clean,
+                    trade_type=flow_clean,
+                    hs_code=hs_clean,
+                    period=year_clean,
+                    limit=limit,
+                    offset=offset,
+                )
+                mapped_items = []
+                for it in fallback.get("items", []):
+                    val_usd = self._to_float_or_none(it.get("value_usd_mn")) or 0.0
+                    mapped_items.append({
+                        "id": it.get("id"),
+                        "department": it.get("department"),
+                        "record_type": "trade_portal",
+                        "report_category": it.get("dept_dimension") or "",
+                        "trade_type": it.get("trade_type"),
+                        "financial_year": it.get("period") or "",
+                        "period": it.get("period") or "",
+                        "hs_code_2": str(it.get("hs_code") or "")[:2],
+                        "hs_code": it.get("hs_code") or "",
+                        "commodity_code": it.get("hs_code") or "",
+                        "chapter_name": it.get("dept_dimension") or "",
+                        "heading_name": it.get("commodity") or "",
+                        "international_subheading": it.get("partner_country") or "",
+                        "classification_name": it.get("commodity") or "",
+                        "commodity_name": it.get("commodity") or "",
+                        "country_name": it.get("partner_country") or "",
+                        "region": it.get("region") or "",
+                        "value_usd_m": val_usd,
+                        "import_value_usd_m": val_usd if flow_clean == "Import" else None,
+                        "export_value_usd_m": val_usd if flow_clean == "Export" else None,
+                        "share_pct": self._to_float_or_none(it.get("share_pct")),
+                        "yoy_growth_pct": self._to_float_or_none(it.get("yoy_growth_pct")),
+                        "trade_quantity": it.get("quantity") or "",
+                        "quantity_unit": "",
+                        "currency": "US $ Million",
+                        "data_source": it.get("notes") or "Business Matrix",
+                    })
+                return {
+                    "source_table": "import_export_trade_data",
+                    "flow": flow_clean,
+                    "department": dept_clean,
+                    "total": int(fallback.get("total") or 0),
+                    "total_value_usd_m": round(sum(float(x.get("value_usd_m") or 0.0) for x in mapped_items), 4),
+                    "years": fallback.get("periods", []),
+                    "items": mapped_items,
+                }
+
+            clauses: List[str] = ["1=1"]
+            params: List[Any] = []
+            if dept_clean in {"EIDB", "FTSPCC", "FTPA"}:
+                clauses.append(f"department = {ph}")
+                params.append(dept_clean)
+
+            if year_clean and year_clean.lower() != "all":
+                if len(year_clean) == 4 and year_clean.isdigit():
+                    clauses.append(f"financial_year LIKE {ph}")
+                    params.append(f"{year_clean}%")
+                else:
+                    clauses.append(f"financial_year = {ph}")
+                    params.append(year_clean)
+
+            if hs_clean:
+                if len(hs_clean) <= 2:
+                    clauses.append(
+                        f"(hs_code_2 = {ph} OR commodity_code LIKE {ph} "
+                        f"OR commodity_group_code = {ph} OR principal_commodity_code LIKE {ph})"
+                    )
+                    params.extend([hs_clean, f"{hs_clean}%", hs_clean, f"{hs_clean}%"])
+                else:
+                    clauses.append(
+                        f"(commodity_code LIKE {ph} OR hs_code_2 = {ph} "
+                        f"OR commodity_group_code LIKE {ph} OR principal_commodity_code LIKE {ph})"
+                    )
+                    params.extend([f"{hs_clean}%", hs_clean[:2], f"{hs_clean}%", f"{hs_clean}%"])
+
+            where_sql = " AND ".join(clauses)
+
+            cur.execute(
+                f"SELECT COUNT(*) AS cnt, COALESCE(SUM({val_col}), 0) AS total_val FROM {table_name} WHERE {where_sql}",
+                tuple(params),
+            )
+            agg_row = dict(cur.fetchone() or {})
+            total = int(agg_row.get("cnt") or 0)
+            total_val = round(float(agg_row.get("total_val") or 0.0), 4)
+
+            val_col = "export_value_usd_m" if flow_clean == "Export" else "import_value_usd_m"
+            ann_col = "annual_export_value_usd_m" if flow_clean == "Export" else "annual_import_value_usd_m"
+            mon_col = "monthly_export_value_usd_m" if flow_clean == "Export" else "monthly_import_value_usd_m"
+            if hs_clean:
+                if dept_clean == "ALL":
+                    order_sql = "CASE WHEN department = 'EIDB' THEN 0 WHEN department = 'FTSPCC' THEN 1 ELSE 2 END, financial_year DESC, id ASC"
+                else:
+                    order_sql = "financial_year DESC, id ASC"
+            elif year_clean and year_clean.lower() != "all":
+                order_sql = "financial_year DESC, id ASC"
+            else:
+                order_sql = "id ASC"
+            cur.execute(
+                f"""SELECT
+                    id, department, record_type, report_category, trade_type,
+                    financial_year, fiscal_year, period, month_label,
+                    hs_code_2, chapter_name, heading_name, international_subheading,
+                    classification_name, commodity_group_code, commodity_group_name,
+                    sub_group_code, principal_commodity_code, commodity_code, commodity_name,
+                    country_name, country_code, region, sub_region,
+                    import_value_usd_m, export_value_usd_m,
+                    {ann_col}, {mon_col},
+                    trade_quantity, annual_quantity, monthly_quantity,
+                    quantity_unit, share_pct, yoy_growth_pct, currency, data_source
+                FROM {table_name}
+                WHERE {where_sql}
+                ORDER BY {order_sql}
+                LIMIT {ph} OFFSET {ph}""",
+                (*params, int(limit), int(offset)),
+            )
+            raw_items = [dict(r) for r in cur.fetchall()]
+
+            years_cache_key = f"trade_years:{table_name}:{dept_clean}"
+            years = self._cache_get(years_cache_key)
+            if years is None:
+                if dept_clean in {"EIDB", "FTSPCC", "FTPA"}:
+                    cur.execute(
+                        f"SELECT DISTINCT financial_year FROM {table_name} WHERE department = {ph} AND financial_year IS NOT NULL ORDER BY financial_year DESC",
+                        (dept_clean,),
+                    )
+                else:
+                    cur.execute(
+                        f"SELECT DISTINCT financial_year FROM {table_name} WHERE financial_year IS NOT NULL ORDER BY financial_year DESC"
+                    )
+                years = [str(r["financial_year"] if isinstance(r, dict) else r[0]) for r in cur.fetchall() if (r["financial_year"] if isinstance(r, dict) else r[0])]
+                self._cache_set(years_cache_key, years)
+
+        items: List[Dict[str, Any]] = []
+        for r in raw_items:
+            val_usd = self._to_float_or_none(r.get(val_col))
+            if val_usd is None:
+                val_usd = self._to_float_or_none(r.get(ann_col))
+            if val_usd is None:
+                val_usd = self._to_float_or_none(r.get(mon_col))
+
+            hs_display = (
+                str(r.get("commodity_code") or "").strip()
+                or str(r.get("hs_code_2") or "").strip()
+                or str(r.get("commodity_group_code") or "").strip()
+                or str(r.get("principal_commodity_code") or "").strip()
+            )
+            chapter_display = (
+                str(r.get("chapter_name") or "").strip()
+                or str(r.get("commodity_group_name") or "").strip()
+                or (f"HS Chapter {r.get('hs_code_2')}" if r.get("hs_code_2") else str(r.get("report_category") or ""))
+            )
+            heading_display = (
+                str(r.get("heading_name") or "").strip()
+                or str(r.get("commodity_name") or "").strip()
+                or str(r.get("country_name") or "").strip()
+            )
+            subheading_display = (
+                str(r.get("international_subheading") or "").strip()
+                or str(r.get("sub_group_code") or "").strip()
+                or str(r.get("region") or "").strip()
+                or str(r.get("month_label") or "").strip()
+            )
+            classification_display = (
+                str(r.get("classification_name") or "").strip()
+                or str(r.get("commodity_name") or "").strip()
+                or str(r.get("country_name") or "").strip()
+            )
+
+            qty_val = self._to_float_or_none(r.get("trade_quantity"))
+            if qty_val is None:
+                qty_val = self._to_float_or_none(r.get("annual_quantity"))
+            if qty_val is None:
+                qty_val = self._to_float_or_none(r.get("monthly_quantity"))
+
+            items.append({
+                "id": int(r.get("id") or 0),
+                "department": str(r.get("department") or ""),
+                "record_type": str(r.get("record_type") or ""),
+                "report_category": str(r.get("report_category") or ""),
+                "trade_type": str(r.get("trade_type") or flow_clean),
+                "financial_year": str(r.get("financial_year") or ""),
+                "period": str(r.get("period") or ""),
+                "month_label": str(r.get("month_label") or ""),
+                "hs_code_2": str(r.get("hs_code_2") or ""),
+                "hs_code": hs_display,
+                "commodity_code": str(r.get("commodity_code") or ""),
+                "chapter_name": chapter_display,
+                "heading_name": heading_display,
+                "international_subheading": subheading_display,
+                "classification_name": classification_display,
+                "commodity_name": str(r.get("commodity_name") or ""),
+                "country_name": str(r.get("country_name") or ""),
+                "region": str(r.get("region") or ""),
+                "value_usd_m": val_usd,
+                "import_value_usd_m": self._to_float_or_none(r.get("import_value_usd_m")),
+                "export_value_usd_m": self._to_float_or_none(r.get("export_value_usd_m")),
+                "share_pct": self._to_float_or_none(r.get("share_pct")),
+                "yoy_growth_pct": self._to_float_or_none(r.get("yoy_growth_pct")),
+                "trade_quantity": qty_val,
+                "quantity_unit": str(r.get("quantity_unit") or ""),
+                "currency": str(r.get("currency") or "US $ Million"),
+                "data_source": str(r.get("data_source") or ""),
+            })
+
+        return {
+            "source_table": table_name,
+            "flow": flow_clean,
+            "department": dept_clean,
+            "total": total,
+            "total_value_usd_m": total_val,
+            "years": years,
+            "items": items,
         }
 
 

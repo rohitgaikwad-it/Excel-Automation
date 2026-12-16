@@ -419,7 +419,8 @@ class TestMySQLTwoSectionWebsite(unittest.TestCase):
         self.assertIn("btn-clear-india-filter", html)
         self.assertIn("btn-apply-out-filter", html)
         self.assertIn("btn-clear-out-filter", html)
-        self.assertIn("page_india_subcategories", html)
+        self.assertNotIn("page_india_subcategories", html)
+        self.assertNotIn("6. Location & Ops Intel", html)
         self.assertIn("page_out_subcategories", html)
         r_js = self.client.get("/live_matrix.js").text
         self.assertIn("renderFilterPromptState", r_js)
@@ -528,7 +529,6 @@ class TestMySQLTwoSectionWebsite(unittest.TestCase):
         for token in [
             "explorer-cat-search",
             "out-explorer-cat-search",
-            "subsec-ind-cat-search",
             "subsec-out-cat-search",
             "range:0_50000",
             "range:51000_100000",

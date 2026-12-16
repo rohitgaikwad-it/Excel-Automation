@@ -3087,6 +3087,9 @@
                 <button class="section-pill-btn" id="sec-btn-gdp" onclick="switchSection('gdp')">
                     <i class="fa-solid fa-landmark"></i> GDP Sectors
                 </button>
+                <button class="section-pill-btn" id="sec-btn-import-export" onclick="switchSection('import_export')">
+                    <i class="fa-solid fa-ship"></i> Import &amp; Export
+                </button>
                 <button class="section-pill-btn" id="sec-btn-automation" onclick="switchSection('automation')">
                     <i class="fa-solid fa-file-excel"></i> Automation
                 </button>
@@ -3173,8 +3176,6 @@
                         <a class="nav-link" data-page="page3"><i class="fa-solid fa-sack-dollar"></i>3. Investment & Capital</a>
                         <a class="nav-link" data-page="page4"><i class="fa-solid fa-building-columns"></i>4. Government Schemes</a>
                         <a class="nav-link" data-page="page5"><i class="fa-solid fa-robot"></i>5. AI & Robotics Intel</a>
-                        <a class="nav-link" data-page="page6"><i class="fa-solid fa-map-location-dot"></i>6. Location & Ops Intel</a>
-                        <a class="nav-link" data-page="page_india_subcategories"><i class="fa-solid fa-sitemap"></i>7. Subcategory Explorer</a>
                     </div>
                 </div>
 
@@ -3206,6 +3207,16 @@
                     <div class="kpi-title mb-2 px-2 text-info fw-bold"><i class="fa-solid fa-landmark me-1"></i> GDP SECTOR DASHBOARD</div>
                     <div class="nav flex-column nav-pills" id="dashboard-nav-gdp">
                         <a class="nav-link active" data-page="page_gdp"><i class="fa-solid fa-landmark"></i>Unified GDP Dashboard</a>
+                    </div>
+                </div>
+
+                <!-- IMPORT & EXPORT NAVIGATION -->
+                <div id="nav-import-export-container" style="display: none;">
+                    <div class="kpi-title mb-2 px-2 text-primary fw-bold"><i class="fa-solid fa-ship me-1"></i> IMPORT &amp; EXPORT</div>
+                    <div class="nav flex-column nav-pills" id="dashboard-nav-import-export">
+                        <a class="nav-link active" data-page="page_import_export" data-ie-side="DEPT" onclick="if(window.selectIESidebarMode){selectIESidebarMode('DEPT');}"><i class="fa-solid fa-building-columns"></i>Departments Search</a>
+                        <a class="nav-link" data-page="page_import_export" data-ie-side="IMPORT" onclick="if(window.selectIESidebarMode){selectIESidebarMode('IMPORT');}"><i class="fa-solid fa-arrow-down"></i>Import</a>
+                        <a class="nav-link" data-page="page_import_export" data-ie-side="EXPORT" onclick="if(window.selectIESidebarMode){selectIESidebarMode('EXPORT');}"><i class="fa-solid fa-arrow-up"></i>Export</a>
                     </div>
                 </div>
 
@@ -3362,6 +3373,9 @@
                                         <button type="button" class="btn btn-outline-secondary px-4 py-2 rounded-pill fw-semibold" onclick="switchSection('compare')">
                                             <i class="fa-solid fa-code-compare me-2"></i>Compare Ideas
                                         </button>
+                                        <button type="button" class="btn btn-outline-success px-4 py-2 rounded-pill fw-semibold" onclick="switchSection('import_export')">
+                                            <i class="fa-solid fa-ship me-2"></i>Import &amp; Export
+                                        </button>
                                     </div>
 
                                     <!-- Live Platform Snapshot Mini-KPIs -->
@@ -3466,6 +3480,12 @@
                                             <td><span class="badge bg-warning-subtle text-warning">123 Sectors</span></td>
                                             <td class="text-muted small">Sector GDP share trajectories &amp; industry crosswalks</td>
                                             <td class="text-end"><span class="badge bg-primary-subtle text-primary">Synced</span></td>
+                                        </tr>
+                                        <tr>
+                                            <td class="fw-semibold">Import &amp; Export Trade Bank</td>
+                                            <td><span class="badge bg-info-subtle text-info">EIDB &bull; FTSPCC &bull; FTPA</span></td>
+                                            <td class="text-muted small">Department-wise Import &amp; Export data entry, analytics &amp; CSV/Excel sync</td>
+                                            <td class="text-end"><span class="badge bg-success-subtle text-success">Live</span></td>
                                         </tr>
                                     </tbody>
                                 </table>
@@ -4133,256 +4153,6 @@
                                     <span class="text-muted small">Physical robotics presence</span>
                                 </div>
                                 <div class="chart-box"><canvas id="chart-robotics-distribution"></canvas></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- PAGE 6: INDIA LOCATION & OPERATIONAL INFRASTRUCTURE (DYNAMIC CATEGORY & SCALE FILTERS!) -->
-                <div class="page-view" id="page6" style="display: none;">
-                    <div class="d-flex justify-content-between align-items-center mb-4">
-                        <div>
-                            <h3 class="fw-bold m-0">BUSINESS MATRIX</h3>
-                            <p class="text-muted small m-0">Select Category and Scale to dynamically update manufacturing hubs, clusters, facility sizing, workforce, and interstate expansion corridors.</p>
-                        </div>
-                    </div>
-
-                    <!-- SLICERS FOR LOCATION & OPS INTEL (AUTO UPDATE!) -->
-                    <div class="slicer-toolbar">
-                        <div class="row g-3 align-items-center">
-                            <div class="col-md-5">
-                                <label class="form-label small fw-bold text-primary"><i class="fa-solid fa-filter me-1"></i>Select Business Category</label>
-                                <select class="form-select fw-semibold" id="loc-filter-category" onchange="updateIndiaLocationOps()">
-                                    <option value="All">All Categories (30)</option>
-                                </select>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label small fw-bold text-primary"><i class="fa-solid fa-chart-pie me-1"></i>Select Scale of Business</label>
-                                <select class="form-select fw-semibold" id="loc-filter-scale" onchange="updateIndiaLocationOps()">
-                                    <option value="All">All Scales (MSME)</option>
-                                    <option value="Micro">Micro</option>
-                                    <option value="Small">Small</option>
-                                    <option value="Medium">Medium</option>
-                                </select>
-                            </div>
-                            <div class="col-md-3 text-end pt-3">
-                                <button class="btn btn-sm btn-outline-secondary w-100" onclick="resetIndiaLocationOps()"><i class="fa-solid fa-rotate-left me-1"></i>Reset Slicers</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- DYNAMIC LOCATION & OPS KPI CARDS -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-xl-3 col-md-6">
-                            <div class="dash-card h-100">
-                                <div class="kpi-title">Lead Manufacturing City</div>
-                                <div class="fs-4 fw-bold text-primary" id="loc-kpi-top-city">Pune</div>
-                                <div class="kpi-sub" id="loc-kpi-region">Region: Western Maharashtra</div>
-                            </div>
-                        </div>
-                        <div class="col-xl-3 col-md-6">
-                            <div class="dash-card h-100">
-                                <div class="kpi-title">Primary Industrial Cluster</div>
-                                <div class="fs-5 fw-bold text-success" id="loc-kpi-cluster">Chakan / Talegaon MIDC</div>
-                                <div class="kpi-sub" id="loc-kpi-count-sub">19,919 Active Ideas</div>
-                            </div>
-                        </div>
-                        <div class="col-xl-3 col-md-6">
-                            <div class="dash-card h-100">
-                                <div class="kpi-title">Typical Floor Space / Area</div>
-                                <div class="fs-5 fw-bold text-warning" id="loc-kpi-area">1,500 to 3,000 sq. ft.</div>
-                                <div class="kpi-sub">Standard Operating Footprint</div>
-                            </div>
-                        </div>
-                        <div class="col-xl-3 col-md-6">
-                            <div class="dash-card h-100">
-                                <div class="kpi-title">Workforce & Staffing</div>
-                                <div class="fs-5 fw-bold text-info" id="loc-kpi-emp">6 to 12 personnel</div>
-                                <div class="kpi-sub">Skilled & Operational Headcount</div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Dynamic Operational Summary Narrative Card -->
-                    <div class="dash-card mb-4" style="border-left: 4px solid var(--primary-blue);">
-                        <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-gears me-2"></i>Operational & Infrastructure Blueprint Summary</h6>
-                        <p class="text-muted small mb-0" id="loc-dynamic-summary">
-                            Loading location & operational intelligence...
-                        </p>
-                    </div>
-
-                    <!-- Dynamic Charts Row -->
-                    <div class="row g-4 mb-4">
-                        <div class="col-lg-6">
-                            <div class="dash-card">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="fw-bold m-0"><i class="fa-solid fa-map-pin text-primary me-2"></i>Primary Manufacturing Cities Distribution</h6>
-                                    <span class="text-muted small">Filtered by Category & Scale</span>
-                                </div>
-                                <div class="chart-box"><canvas id="chart-primary-cities"></canvas></div>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6 class="fw-bold m-0"><i class="fa-solid fa-route text-success me-2"></i>Secondary Interstate Expansion States</h6>
-                                    <span class="text-muted small">National Scaling Destinations</span>
-                                </div>
-                                <div class="chart-box"><canvas id="chart-secondary-states"></canvas></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- DYNAMIC FILTERED TABLE: BUSINESS IDEAS & LOCATION / OPS SPECS -->
-                    <div class="dash-card">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h6 class="fw-bold m-0"><i class="fa-solid fa-industry text-primary me-2"></i>Location Hubs, Facility Sizing & Operations Dossier (Dynamic Update)</h6>
-                            <span class="text-muted small" id="loc-table-count">Showing ideas matching selected Category & Scale</span>
-                        </div>
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 70px;">Sr.No</th>
-                                        <th>Business Idea / Subcategory</th>
-                                        <th>Scale</th>
-                                        <th>Primary City & Industrial Cluster</th>
-                                        <th>Required Area / Space</th>
-                                        <th>Workforce</th>
-                                        <th>Machinery & Equipment</th>
-                                        <th style="width: 90px;">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="loc-table-ideas-body"></tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- PAGE 7: INDIA SUBCATEGORY EXPLORER (SUBCATEGORY-SPECIFIC IDEAS) -->
-                <div class="page-view" id="page_india_subcategories" style="display: none;">
-                    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-                        <div>
-                            <h3 class="fw-bold m-0">SUBCATEGORY EXPLORER</h3>
-                            <p class="text-muted small m-0">Select a Category and Subcategory to view ONLY business ideas belonging to that exact subcategory from MySQL <code>business_ideas</code>.</p>
-                        </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small fw-semibold">
-                            <i class="fa-solid fa-database me-1"></i>Table: business_ideas
-                        </span>
-                    </div>
-
-                    <div class="row g-4">
-                        <!-- LEFT COLUMN: CATEGORY -> SUBCATEGORY BROWSER -->
-                        <div class="col-lg-4">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-sitemap text-primary me-2"></i>Categories &amp; Subcategories</h6>
-                                <div class="mb-2">
-                                    <label class="form-label small fw-bold text-muted">1. Select Category</label>
-                                    <div class="dropdown subcat-dropdown" id="subsec-ind-cat-dropdown">
-                                        <input type="hidden" id="subsec-ind-category" value="All">
-                                        <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="subsec-ind-cat-btn" aria-expanded="false">
-                                            All Categories (All Ideas)
-                                        </button>
-                                        <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="subsec-ind-cat-menu" aria-labelledby="subsec-ind-cat-btn">
-                                            <input type="text" class="form-control form-control-sm mb-2" id="subsec-ind-cat-search" placeholder="Search India categories...">
-                                            <div class="small text-muted px-1 mb-1 d-flex justify-content-between align-items-center" id="subsec-ind-cat-status">
-                                                <span>Loading categories...</span>
-                                            </div>
-                                            <div class="subcat-list-scroll" id="subsec-ind-cat-list"></div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="mb-2">
-                                    <label class="form-label small fw-bold text-muted">2. Search Subcategory</label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="text" class="form-control" id="subsec-ind-sub-search" placeholder="Filter subcategories...">
-                                        <button class="btn btn-outline-secondary" type="button" id="btn-subsec-ind-clear-sub" title="Reset subcategory search"><i class="fa-solid fa-xmark"></i></button>
-                                    </div>
-                                </div>
-                                <div class="small text-muted mb-2" id="subsec-ind-sub-count">Loading subcategories...</div>
-                                <div class="list-group list-group-flush" id="subsec-ind-list" style="max-height: 460px; overflow-y: auto;"></div>
-                                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
-                                    <button class="btn btn-sm btn-outline-secondary" id="btn-subsec-ind-sub-prev">Prev</button>
-                                    <span class="small text-muted" id="subsec-ind-sub-page-info">Page 1</span>
-                                    <button class="btn btn-sm btn-outline-secondary" id="btn-subsec-ind-sub-next">Next</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- RIGHT COLUMN: SUBCATEGORY-SPECIFIC BUSINESS IDEAS -->
-                        <div class="col-lg-8">
-                            <div class="dash-card mb-3" style="border-left: 4px solid var(--primary-blue);">
-                                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
-                                    <div>
-                                        <div class="small text-muted mb-1" id="subsec-ind-breadcrumb">Category: All Categories</div>
-                                        <h4 class="fw-bold m-0 text-primary" id="subsec-ind-heading">Select a Subcategory</h4>
-                                    </div>
-                                    <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2" id="subsec-ind-total-badge">0 Business Ideas</span>
-                                </div>
-                            </div>
-
-                            <div class="slicer-toolbar mb-3">
-                                <div class="row g-2 align-items-end">
-                                    <div class="col-md-3">
-                                        <label class="form-label small fw-bold text-muted">Search in Subcategory</label>
-                                        <input type="text" class="form-control form-control-sm" id="subsec-ind-idea-search" placeholder="Search keyword...">
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label small fw-bold text-muted">Scale</label>
-                                        <select class="form-select form-select-sm" id="subsec-ind-scale">
-                                            <option value="All">All</option><option value="Micro">Micro</option><option value="Small">Small</option><option value="Medium">Medium</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label small fw-bold text-muted">Location</label>
-                                        <input type="text" class="form-control form-control-sm" id="subsec-ind-location" placeholder="City / State...">
-                                    </div>
-                                    <div class="col-md-1">
-                                        <label class="form-label small fw-bold text-muted">AI</label>
-                                        <select class="form-select form-select-sm" id="subsec-ind-ai"><option value="All">All</option><option value="Yes">Yes</option><option value="No">No</option></select>
-                                    </div>
-                                    <div class="col-md-1">
-                                        <label class="form-label small fw-bold text-muted">Robots</label>
-                                        <select class="form-select form-select-sm" id="subsec-ind-robots"><option value="All">All</option><option value="Yes">Yes</option><option value="No">No</option></select>
-                                    </div>
-                                    <div class="col-md-3 d-flex gap-2">
-                                        <button type="button" class="btn btn-sm btn-primary w-100 fw-semibold" id="btn-subsec-ind-apply"><i class="fa-solid fa-filter me-1"></i>Apply</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" id="btn-subsec-ind-reset">Clear</button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="dash-card">
-                                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-                                    <div class="fw-bold"><i class="fa-solid fa-list-check text-primary me-2"></i>Subcategory Business Ideas</div>
-                                    <div class="text-muted small fw-semibold" id="subsec-ind-table-count">Select a subcategory from the left to load matching MySQL records</div>
-                                </div>
-                                <div class="table-responsive">
-                                    <table class="table table-hover align-middle">
-                                        <thead>
-                                            <tr>
-                                                <th style="width: 70px;">Sr.No</th>
-                                                <th>Business Idea</th>
-                                                <th>Scale</th>
-                                                <th>Investment</th>
-                                                <th>AI</th>
-                                                <th>Robots</th>
-                                                <th>Location</th>
-                                                <th style="width: 90px;">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="subsec-ind-table-body">
-                                            <tr><td colspan="8" class="text-center text-muted py-4">Select a subcategory from the left panel to display its business ideas.</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
-                                    <div class="text-muted small" id="subsec-ind-pagination-status">Page 1</div>
-                                    <div class="btn-group">
-                                        <button class="btn btn-sm btn-outline-secondary" id="btn-subsec-ind-prev"><i class="fa-solid fa-chevron-left me-1"></i>Previous</button>
-                                        <button class="btn btn-sm btn-outline-secondary" id="btn-subsec-ind-next">Next<i class="fa-solid fa-chevron-right ms-1"></i></button>
-                                    </div>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -6081,6 +5851,489 @@
                     </div>
                 </div>
 
+                <!-- ========================================================================= -->
+                <!-- SECTION 4B: IMPORT & EXPORT INTELLIGENCE (EIDB, FTSPCC, FTPA)             -->
+                <!-- ========================================================================= -->
+                <div class="page-view" id="page_import_export" style="display: none;">
+                    <style>
+                        .ie-dept-card {
+                            cursor: pointer;
+                            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+                            border: 2px solid var(--border-color);
+                            background: var(--bg-card);
+                            border-radius: 14px;
+                        }
+                        .ie-dept-card:hover {
+                            transform: translateY(-2px);
+                            box-shadow: var(--card-hover-shadow);
+                        }
+                        .ie-dept-card.is-active {
+                            border-color: var(--primary-blue);
+                            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+                        }
+                        .ie-flow-pill-import {
+                            background: rgba(99, 102, 241, 0.12);
+                            color: #4f46e5;
+                            border: 1px solid rgba(99, 102, 241, 0.25);
+                        }
+                        .ie-flow-pill-export {
+                            background: rgba(16, 185, 129, 0.12);
+                            color: #059669;
+                            border: 1px solid rgba(16, 185, 129, 0.25);
+                        }
+                        [data-theme="dark"] .ie-flow-pill-import,
+                        [data-theme="navy"] .ie-flow-pill-import {
+                            color: #a5b4fc;
+                            background: rgba(99, 102, 241, 0.2);
+                        }
+                        [data-theme="dark"] .ie-flow-pill-export,
+                        [data-theme="navy"] .ie-flow-pill-export {
+                            color: #6ee7b7;
+                            background: rgba(16, 185, 129, 0.2);
+                        }
+                        #page_import_export .input-group-text {
+                            background-color: var(--bg-subtle-box);
+                            color: var(--text-muted);
+                            border-color: var(--border-color);
+                        }
+                        .ie-dept-select-btn {
+                            border: 2px solid var(--border-color);
+                            background: var(--bg-card);
+                            color: var(--text-main);
+                            border-radius: 12px;
+                            padding: 14px 16px;
+                            text-align: left;
+                            transition: all 0.18s ease;
+                            cursor: pointer;
+                            width: 100%;
+                        }
+                        .ie-dept-select-btn:hover {
+                            border-color: var(--primary-blue);
+                            transform: translateY(-1px);
+                        }
+                        .ie-dept-select-btn.is-selected {
+                            border-color: var(--primary-blue);
+                            background: color-mix(in srgb, var(--primary-blue) 12%, var(--bg-card));
+                            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+                        }
+                    </style>
+
+                    <!-- HEADER -->
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                        <div>
+                            <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-1 rounded-pill small fw-bold">
+                                    <i class="fa-solid fa-ship me-1"></i> Import &amp; Export
+                                </span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill small fw-semibold" id="ie-storage-badge">
+                                    <i class="fa-solid fa-database me-1"></i> Initializing...
+                                </span>
+                            </div>
+                            <h3 class="fw-bold m-0 text-main">BUSINESS MATRIX &bull; IMPORT &amp; EXPORT</h3>
+                            <p class="text-muted small m-0">Select a department (<strong>EIDB</strong>, <strong>FTSPCC</strong>, or <strong>FTPA</strong>), choose <strong>Import</strong> or <strong>Export</strong>, select a <strong>Year</strong>, and search by <strong>HS Code</strong>.</p>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" id="ie-btn-reconnect" onclick="reconnectIEDatabase()">
+                                <i class="fa-solid fa-rotate me-1"></i>Reconnect DB
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold d-none" id="ie-btn-export-results" onclick="exportIECsv()">
+                                <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- STEP 1: SELECT DEPARTMENT (EIDB, FTSPCC, FTPA) & TRADE FLOW OVERVIEW -->
+                    <div class="dash-card mb-4" id="ie-step1-dept-card" style="border-top: 4px solid #2563eb;">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <h6 class="fw-bold m-0 text-main"><i class="fa-solid fa-building-columns text-primary me-2"></i>1. Select Department (EIDB, FTSPCC, FTPA)</h6>
+                                <span class="small text-muted">Choose any department below to view Import &amp; Export options and search HS Code information.</span>
+                            </div>
+                            <div class="d-flex gap-2 small">
+                                <span class="badge ie-flow-pill-import px-2 py-1"><i class="fa-solid fa-arrow-down me-1"></i>Import</span>
+                                <span class="badge ie-flow-pill-export px-2 py-1"><i class="fa-solid fa-arrow-up me-1"></i>Export</span>
+                            </div>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <button type="button" class="ie-dept-select-btn" id="ie-dept-btn-EIDB" onclick="selectIEDepartment('EIDB')">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-info-subtle text-info border border-info-subtle fw-bold">EIDB</span>
+                                        <i class="fa-solid fa-chevron-right small text-muted"></i>
+                                    </div>
+                                    <div class="fw-bold text-main">EIDB Department</div>
+                                    <div class="small text-muted">Export Import Data Bank</div>
+                                </button>
+                            </div>
+                            <div class="col-md-4">
+                                <button type="button" class="ie-dept-select-btn" id="ie-dept-btn-FTSPCC" onclick="selectIEDepartment('FTSPCC')">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle fw-bold">FTSPCC</span>
+                                        <i class="fa-solid fa-chevron-right small text-muted"></i>
+                                    </div>
+                                    <div class="fw-bold text-main">FTSPCC Department</div>
+                                    <div class="small text-muted">Foreign Trade Statistics of India</div>
+                                </button>
+                            </div>
+                            <div class="col-md-4">
+                                <button type="button" class="ie-dept-select-btn" id="ie-dept-btn-FTPA" onclick="selectIEDepartment('FTPA')">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle fw-bold">FTPA</span>
+                                        <i class="fa-solid fa-chevron-right small text-muted"></i>
+                                    </div>
+                                    <div class="fw-bold text-main">FTPA Department</div>
+                                    <div class="small text-muted">Foreign Trade Performance Analysis</div>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 2: TWO TABS (IMPORT / EXPORT) -> THEN HS CODE SEARCH + YEAR DROPDOWN -->
+                    <div class="dash-card mb-4 d-none" id="ie-dept-action-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div>
+                                <span class="badge bg-primary mb-1" id="ie-selected-dept-badge">Department: --</span>
+                                <h6 class="fw-bold m-0 text-main">2. Select Import or Export Tab</h6>
+                            </div>
+                        </div>
+
+                        <ul class="nav nav-tabs mb-3" id="ie-flow-tabs" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link fw-semibold" id="ie-tab-Import" onclick="onSelectIEFlow('Import')">
+                                    <i class="fa-solid fa-arrow-down me-1"></i>Import
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button type="button" class="nav-link fw-semibold" id="ie-tab-Export" onclick="onSelectIEFlow('Export')">
+                                    <i class="fa-solid fa-arrow-up me-1"></i>Export
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div id="ie-hs-search-step" class="d-none">
+                            <form class="row g-3 align-items-end" onsubmit="event.preventDefault(); searchByHSCode();">
+                                <div class="col-lg-6 col-md-5">
+                                    <label class="form-label small fw-bold mb-1" for="ie-hs-search-input">
+                                        HS Code Search (<span id="ie-search-flow-label">Import</span>) *
+                                    </label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fa-solid fa-barcode"></i></span>
+                                        <input type="text" inputmode="numeric" class="form-control" id="ie-hs-search-input"
+                                               placeholder="Enter HS Code (e.g. 2709, 8517, 3004)..."
+                                               oninput="onHSCodeInput(this)">
+                                    </div>
+                                </div>
+
+                                <div class="col-lg-3 col-md-4">
+                                    <label class="form-label small fw-bold mb-1" for="ie-year-select">Year</label>
+                                    <select class="form-select" id="ie-year-select" onchange="onYearDropdownChange()">
+                                        <option value="All">All Years</option>
+                                    </select>
+                                </div>
+
+                                <div class="col-lg-3 col-md-3 d-flex gap-2">
+                                    <button type="submit" class="btn btn-primary fw-semibold flex-grow-1">
+                                        <i class="fa-solid fa-magnifying-glass me-1"></i>Search
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="clearHSCodeSearch()" title="Clear Search">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="small text-warning fw-semibold mt-2" id="ie-hs-validation-msg"></div>
+                        </div>
+                    </div>
+
+                    <!-- DIRECT SIDEBAR IMPORT / EXPORT VIEW (HS CODE SEARCH + YEAR DROPDOWN + ALL IMPORT/EXPORT DATA) -->
+                    <div class="d-none" id="ie-direct-flow-panel">
+                        <div class="dash-card mb-4" style="border-top: 4px solid #2563eb;">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div>
+                                    <span class="badge bg-primary mb-1" id="ie-direct-flow-badge">IMPORT DATA</span>
+                                    <h6 class="fw-bold m-0 text-main" id="ie-direct-flow-title">All Import Data &bull; Search by HS Code &amp; Year</h6>
+                                </div>
+                            </div>
+                            <form class="row g-3 align-items-end" onsubmit="event.preventDefault(); searchDirectFlowHS();">
+                                <div class="col-lg-6 col-md-5">
+                                    <label class="form-label small fw-bold mb-1" for="ie-direct-hs-input">HS Code Search</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text"><i class="fa-solid fa-barcode"></i></span>
+                                        <input type="text" inputmode="numeric" class="form-control" id="ie-direct-hs-input"
+                                               placeholder="Enter HS Code (e.g. 2709, 8517, 3004)..."
+                                               oninput="onDirectHSInput(this)">
+                                    </div>
+                                </div>
+                                <div class="col-lg-3 col-md-4">
+                                    <label class="form-label small fw-bold mb-1" for="ie-direct-year-select">Year</label>
+                                    <select class="form-select" id="ie-direct-year-select" onchange="onDirectYearChange()">
+                                        <option value="All">All Years</option>
+                                    </select>
+                                </div>
+                                <div class="col-lg-3 col-md-3 d-flex gap-2">
+                                    <button type="submit" class="btn btn-primary fw-semibold flex-grow-1">
+                                        <i class="fa-solid fa-magnifying-glass me-1"></i>Search
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" onclick="clearDirectHSSearch()" title="Clear Search">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
+                            </form>
+                            <div class="small text-warning fw-semibold mt-2" id="ie-direct-validation-msg"></div>
+                        </div>
+
+                        <div class="dash-card mb-4 d-none" id="ie-direct-hs-info-card">
+                            <div id="ie-direct-hs-info-body"></div>
+                        </div>
+
+                        <div class="dash-card mb-4">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div>
+                                    <h6 class="fw-bold m-0 text-main" id="ie-direct-table-title">All Import Data</h6>
+                                    <span class="small text-muted" id="ie-direct-table-sub">Showing all records</span>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="exportDirectIECsv()">
+                                    <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+                                </button>
+                            </div>
+                            <div class="table-responsive" style="max-height: 520px;">
+                                <table class="table table-sm table-hover align-middle small mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Dept</th>
+                                            <th>HS Code</th>
+                                            <th>Year</th>
+                                            <th>Chapter</th>
+                                            <th>Heading</th>
+                                            <th>International Subheading</th>
+                                            <th>Classification</th>
+                                            <th class="text-end" id="ie-direct-val-hdr">Import Value (US $M)</th>
+                                            <th class="text-end">Share (%)</th>
+                                            <th class="text-end">YoY Growth (%)</th>
+                                            <th class="text-end">Trade Quantity</th>
+                                            <th>Quantity Unit</th>
+                                            <th>Currency</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ie-direct-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2 small text-muted">
+                                <span id="ie-direct-page-info">Showing 0 rows</span>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-direct-prev-btn" onclick="changeIEDirectPage(-1)" disabled>Prev</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-direct-next-btn" onclick="changeIEDirectPage(1)" disabled>Next</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: ONLY SEARCHED HS CODE INFORMATION & MATCHING RESULTS -->
+                    <div class="d-none" id="ie-search-results-area">
+                        <div class="dash-card mb-4" id="ie-hs-info-card">
+                            <div id="ie-hs-info-body"></div>
+                        </div>
+
+                        <div class="dash-card mb-4" id="ie-results-table-card">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <div>
+                                    <h6 class="fw-bold m-0 text-main" id="ie-results-table-title">HS Code Trade Records</h6>
+                                    <span class="small text-muted" id="ie-results-table-sub"></span>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="exportIECsv()">
+                                        <i class="fa-solid fa-file-csv me-1"></i>Export CSV
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="table-responsive" style="max-height: 500px;">
+                                <table class="table table-sm table-hover align-middle small mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Dept</th>
+                                            <th>HS Code</th>
+                                            <th>Year</th>
+                                            <th>Chapter</th>
+                                            <th>Heading</th>
+                                            <th>International Subheading</th>
+                                            <th>Classification</th>
+                                            <th class="text-end" id="ie-results-val-hdr">Import Value (US $M)</th>
+                                            <th class="text-end">Share (%)</th>
+                                            <th class="text-end">YoY Growth (%)</th>
+                                            <th class="text-end">Trade Quantity</th>
+                                            <th>Quantity Unit</th>
+                                            <th>Currency</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ie-results-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mt-2 small text-muted">
+                                <span id="ie-results-page-info">Showing 0 rows</span>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-results-prev-btn" onclick="changeIEResultsPage(-1)" disabled>Prev</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="ie-results-next-btn" onclick="changeIEResultsPage(1)" disabled>Next</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- MODAL: ADD / EDIT / BULK UPLOAD IMPORT & EXPORT DATA -->
+                    <div class="modal fade" id="ieAddDataModal" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                            <div class="modal-content">
+                                <div class="modal-header">
+                                    <h5 class="modal-title fw-bold" id="ie-form-heading">
+                                        <i class="fa-solid fa-folder-plus text-primary me-2"></i>Add Import / Export Data (EIDB / FTSPCC / FTPA)
+                                    </h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="d-flex justify-content-end gap-2 mb-3">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="downloadIESampleCsv()">
+                                            <i class="fa-solid fa-download me-1"></i>Sample CSV Template
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#ie-bulk-upload-collapse" aria-expanded="false">
+                                            <i class="fa-solid fa-file-arrow-up me-1"></i>Bulk Upload CSV / Excel
+                                        </button>
+                                    </div>
+
+                                    <div class="collapse mb-3" id="ie-bulk-upload-collapse">
+                                        <div class="p-3 rounded-3" style="background-color: var(--bg-subtle-box); border: 1px dashed var(--border-subtle);">
+                                            <div class="row g-2 align-items-end">
+                                                <div class="col-md-3">
+                                                    <label class="form-label small fw-bold mb-1">Default Department</label>
+                                                    <select class="form-select form-select-sm" id="ie-upload-dept">
+                                                        <option value="EIDB">EIDB</option>
+                                                        <option value="FTSPCC">FTSPCC</option>
+                                                        <option value="FTPA">FTPA</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label small fw-bold mb-1">Default Trade Flow</label>
+                                                    <select class="form-select form-select-sm" id="ie-upload-flow">
+                                                        <option value="Import">Import</option>
+                                                        <option value="Export">Export</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label small fw-bold mb-1">Select CSV or Excel (.xlsx)</label>
+                                                    <input type="file" class="form-control form-control-sm" id="ie-upload-file" accept=".csv,.xlsx,.xlsm">
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <button type="button" class="btn btn-sm btn-primary w-100 fw-semibold" onclick="handleIEBulkUpload()">
+                                                        <i class="fa-solid fa-upload me-1"></i>Import
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div class="small text-muted mt-2" id="ie-upload-msg">Columns: <code>department, trade_type, hs_code, commodity, partner_country, region, period, value_usd_mn, value_inr_cr, quantity, yoy_growth_pct, share_pct, dept_dimension, notes</code></div>
+                                        </div>
+                                    </div>
+
+                                    <form id="ie-add-form" class="row g-3" onsubmit="submitIEForm(event)">
+                                        <input type="hidden" id="ie-edit-id" value="">
+
+                                        <div class="col-lg-4 col-md-6">
+                                            <label class="form-label small fw-bold d-block mb-1">1. Select Department *</label>
+                                            <div class="btn-group btn-group-sm w-100" role="group">
+                                                <input type="radio" class="btn-check" name="ie-form-dept" id="ie-form-dept-EIDB" value="EIDB" checked onchange="syncIEFormLabels()">
+                                                <label class="btn btn-outline-primary fw-semibold" for="ie-form-dept-EIDB">EIDB</label>
+                                                <input type="radio" class="btn-check" name="ie-form-dept" id="ie-form-dept-FTSPCC" value="FTSPCC" onchange="syncIEFormLabels()">
+                                                <label class="btn btn-outline-primary fw-semibold" for="ie-form-dept-FTSPCC">FTSPCC</label>
+                                                <input type="radio" class="btn-check" name="ie-form-dept" id="ie-form-dept-FTPA" value="FTPA" onchange="syncIEFormLabels()">
+                                                <label class="btn btn-outline-primary fw-semibold" for="ie-form-dept-FTPA">FTPA</label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-lg-4 col-md-6">
+                                            <label class="form-label small fw-bold d-block mb-1">2. Select Import / Export *</label>
+                                            <div class="btn-group btn-group-sm w-100" role="group">
+                                                <input type="radio" class="btn-check" name="ie-form-flow" id="ie-form-flow-Import" value="Import" checked onchange="syncIEFormLabels()">
+                                                <label class="btn btn-outline-primary fw-semibold" for="ie-form-flow-Import"><i class="fa-solid fa-arrow-down me-1"></i>Import</label>
+                                                <input type="radio" class="btn-check" name="ie-form-flow" id="ie-form-flow-Export" value="Export" onchange="syncIEFormLabels()">
+                                                <label class="btn btn-outline-success fw-semibold" for="ie-form-flow-Export"><i class="fa-solid fa-arrow-up me-1"></i>Export</label>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-lg-2 col-md-6">
+                                            <label class="form-label small fw-bold mb-1">HS Code *</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-hs" placeholder="e.g. 8517" required>
+                                        </div>
+                                        <div class="col-lg-2 col-md-6">
+                                            <label class="form-label small fw-bold mb-1">Year / Period</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-period" value="FY 2025-26" placeholder="e.g. FY 2025-26">
+                                        </div>
+
+                                        <div class="col-lg-4 col-md-6">
+                                            <label class="form-label small fw-bold mb-1">Commodity / Product *</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-commodity" placeholder="e.g. Electronic Integrated Circuits" required>
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold mb-1">Partner Country *</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-country" placeholder="e.g. United States" required>
+                                        </div>
+                                        <div class="col-lg-3 col-md-6">
+                                            <label class="form-label small fw-bold mb-1">Region</label>
+                                            <select class="form-select form-select-sm" id="ie-input-region">
+                                                <option value="Middle East (GCC)">Middle East (GCC)</option>
+                                                <option value="North America">North America</option>
+                                                <option value="Europe (EU)">Europe (EU)</option>
+                                                <option value="Europe (Non-EU)">Europe (Non-EU)</option>
+                                                <option value="East Asia">East Asia</option>
+                                                <option value="ASEAN">ASEAN</option>
+                                                <option value="South Asia">South Asia</option>
+                                                <option value="Africa">Africa</option>
+                                                <option value="Latin America">Latin America</option>
+                                                <option value="Oceania">Oceania</option>
+                                                <option value="CIS & Eurasia">CIS &amp; Eurasia</option>
+                                                <option value="Global">Global / Other</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-lg-2 col-md-6">
+                                            <label class="form-label small fw-bold mb-1">Quantity &amp; Unit</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-qty" placeholder="e.g. 12,400 MT">
+                                        </div>
+
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold mb-1">Value (USD Mn) *</label>
+                                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ie-input-usd" placeholder="e.g. 1250.50" required>
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold mb-1">Value (INR Cr)</label>
+                                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ie-input-inr" placeholder="Auto if blank">
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold mb-1">YoY Growth (%)</label>
+                                            <input type="number" step="0.01" class="form-control form-control-sm" id="ie-input-yoy" placeholder="e.g. 14.5">
+                                        </div>
+                                        <div class="col-lg-2 col-md-4">
+                                            <label class="form-label small fw-bold mb-1">Share (%)</label>
+                                            <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="ie-input-share" placeholder="e.g. 8.2">
+                                        </div>
+                                        <div class="col-lg-4 col-md-8">
+                                            <label class="form-label small fw-bold mb-1" id="ie-dimension-label">Chapter / Data Bank View (EIDB)</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-dimension" placeholder="e.g. Ch. 85 - Electrical Machinery">
+                                        </div>
+
+                                        <div class="col-lg-8 col-md-12">
+                                            <label class="form-label small fw-bold mb-1">Notes / Policy / Source Reference</label>
+                                            <input type="text" class="form-control form-control-sm" id="ie-input-notes" placeholder="e.g. DGCI&S Provisional Data">
+                                        </div>
+                                        <div class="col-lg-4 col-md-12 d-flex align-items-end gap-2">
+                                            <button type="submit" class="btn btn-sm btn-primary fw-semibold flex-grow-1 py-2" id="ie-form-submit-btn">
+                                                <i class="fa-solid fa-floppy-disk me-1"></i>Save EIDB Import Data
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary py-2 d-none" id="ie-form-cancel-btn" onclick="resetIEForm()">
+                                                Reset
+                                            </button>
+                                        </div>
+                                        <div class="col-12 small" id="ie-form-msg"></div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
 
 
 
@@ -6926,7 +7179,10 @@
             document.getElementById('sec-btn-india').classList.toggle('active', sec === 'india');
             document.getElementById('sec-btn-out').classList.toggle('active', sec === 'out_of_india');
             document.getElementById('sec-btn-compare').classList.toggle('active', sec === 'compare');
-            document.getElementById('sec-btn-gdp').classList.toggle('active', sec === 'gdp');
+            const gdpBtn = document.getElementById('sec-btn-gdp');
+            if (gdpBtn) gdpBtn.classList.toggle('active', sec === 'gdp');
+            const ieBtn = document.getElementById('sec-btn-import-export');
+            if (ieBtn) ieBtn.classList.toggle('active', sec === 'import_export');
             const autoBtn = document.getElementById('sec-btn-automation');
             if (autoBtn) autoBtn.classList.toggle('active', sec === 'automation');
             const admBtn = document.getElementById('sec-btn-admin');
@@ -6958,6 +7214,8 @@
             document.getElementById('nav-out-container').style.display = (sec === 'out_of_india') ? 'block' : 'none';
             document.getElementById('nav-compare-container').style.display = (sec === 'compare') ? 'block' : 'none';
             document.getElementById('nav-gdp-container').style.display = (sec === 'gdp') ? 'block' : 'none';
+            const ieNav = document.getElementById('nav-import-export-container');
+            if (ieNav) ieNav.style.display = (sec === 'import_export') ? 'block' : 'none';
             const autoNav = document.getElementById('nav-automation-container');
             if (autoNav) autoNav.style.display = (sec === 'automation') ? 'block' : 'none';
             const accNav = document.getElementById('nav-account-container');
@@ -6989,6 +7247,10 @@
                 badge.innerHTML = '<i class="fa-solid fa-landmark me-1"></i> India GDP Sectors';
                 badge.className = 'badge bg-info-subtle text-info border border-info-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start';
                 showPage('page_gdp');
+            } else if (sec === 'import_export') {
+                badge.innerHTML = '<i class="fa-solid fa-ship me-1"></i> Import &amp; Export (EIDB &bull; FTSPCC &bull; FTPA)';
+                badge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start';
+                showPage('page_import_export');
             } else if (sec === 'automation') {
                 badge.innerHTML = '<i class="fa-solid fa-robot me-1"></i> Direct Research Automation';
                 badge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start';
@@ -7039,13 +7301,21 @@
             const activeNav = (currentSection === 'india') ? '#dashboard-nav-india' : 
                               ((currentSection === 'out_of_india') ? '#dashboard-nav-out' : 
                               ((currentSection === 'compare') ? '#dashboard-nav-compare' : 
+                              ((currentSection === 'import_export') ? '#dashboard-nav-import-export' :
                               ((currentSection === 'automation') ? '#dashboard-nav-automation' :
                               ((currentSection === 'account') ? '#dashboard-nav-account' :
                               ((currentSection === 'admin') ? '#dashboard-nav-admin' :
-                              ((currentSection === 'superadmin') ? '#dashboard-nav-superadmin' : '#dashboard-nav-gdp'))))));
-            document.querySelectorAll(activeNav + ' .nav-link').forEach(link => {
-                link.classList.toggle('active', link.getAttribute('data-page') === pageId);
-            });
+                              ((currentSection === 'superadmin') ? '#dashboard-nav-superadmin' : '#dashboard-nav-gdp')))))));
+            if (currentSection === 'import_export') {
+                const activeSide = (window.ieState && window.ieState.sidebarMode) ? window.ieState.sidebarMode : 'DEPT';
+                document.querySelectorAll('#dashboard-nav-import-export .nav-link').forEach(link => {
+                    link.classList.toggle('active', (link.getAttribute('data-ie-side') || 'DEPT') === activeSide);
+                });
+            } else {
+                document.querySelectorAll(activeNav + ' .nav-link').forEach(link => {
+                    link.classList.toggle('active', link.getAttribute('data-page') === pageId);
+                });
+            }
 
             // Trigger chart & live MySQL renders on page show
             setTimeout(() => {
@@ -7057,11 +7327,11 @@
                 }
                 if (pageId === 'page3' && typeof updateIndiaFinancials === 'function') updateIndiaFinancials();
                 if (pageId === 'page4' && typeof updateIndiaSchemes === 'function') updateIndiaSchemes();
-                if (pageId === 'page6' && typeof updateIndiaLocationOps === 'function') updateIndiaLocationOps();
                 if (pageId === 'page_out_investment' && typeof updateOutFinancials === 'function') updateOutFinancials();
                 if (pageId === 'page_out_schemes' && typeof updateOutSchemes === 'function') updateOutSchemes();
                 if (pageId === 'page_out_operations' && typeof updateOutLocationOps === 'function') updateOutLocationOps();
                 if (pageId === 'page_gdp' && typeof filterGDPDashboard === 'function') filterGDPDashboard();
+                if (pageId === 'page_import_export' && typeof renderImportExportModule === 'function') renderImportExportModule();
             }, 50);
         }
 
@@ -7719,21 +7989,6 @@
             document.getElementById('out-gov-filter-category').value = 'All';
             document.getElementById('out-gov-filter-scale').value = 'All';
             updateOutSchemes();
-        }
-
-        // =========================================================================
-        // DYNAMIC SLICERS: INDIA LOCATION & OPS INTEL (PAGE 6)
-        // =========================================================================
-        function updateIndiaLocationOps() {
-            if (window.LiveMatrix && window.LiveMatrix.refreshIndiaLocationOps) {
-                return window.LiveMatrix.refreshIndiaLocationOps();
-            }
-        }
-
-        function resetIndiaLocationOps() {
-            document.getElementById('loc-filter-category').value = 'All';
-            document.getElementById('loc-filter-scale').value = 'All';
-            updateIndiaLocationOps();
         }
 
         // =========================================================================
@@ -8508,6 +8763,1291 @@
                 oppList.appendChild(row);
             });
         }
+
+        // =========================================================================
+        // IMPORT & EXPORT INTELLIGENCE MODULE (EIDB, FTSPCC, FTPA)
+        // =========================================================================
+        const IE_STORAGE_KEY = 'bm_import_export_records_v1';
+        const IE_DEPARTMENTS = ['EIDB', 'FTSPCC', 'FTPA'];
+        const IE_DEPT_META = {
+            ALL: { title: 'All Departments Hub', sub: 'EIDB • FTSPCC • FTPA', dimLabel: 'Department Dimension / View', dimPlaceholder: 'e.g. Ch. 85 / Monthly Matrix / Top-10 Group' },
+            EIDB: { title: '1. EIDB Department', sub: 'Export Import Data Bank (Commodity, HS Chapter & Country-wise)', dimLabel: 'Chapter / Data Bank View (EIDB)', dimPlaceholder: 'e.g. Ch. 85 - Electrical Machinery' },
+            FTSPCC: { title: '2. FTSPCC Department', sub: 'Foreign Trade Statistics of India (Monthly Commodity × Country Matrices)', dimLabel: 'Frequency / Matrix Type (FTSPCC)', dimPlaceholder: 'e.g. Monthly Commodity × Country' },
+            FTPA: { title: '3. FTPA Department', sub: 'Foreign Trade Performance Analysis (Commodity Group, Region & Top-N)', dimLabel: 'Performance Group / Top-N Tier (FTPA)', dimPlaceholder: 'e.g. Top-10 Engineering Group' },
+        };
+        const IE_SEED_RECORDS = [
+            { id: 1, department: 'EIDB', trade_type: 'Import', hs_code: '2709', commodity: 'Petroleum Oils & Crude', partner_country: 'Iraq', region: 'Middle East (GCC)', period: 'FY 2024-25', value_usd_mn: 29840.5, value_inr_cr: 252152.2, quantity: '49.2 MMT', yoy_growth_pct: 4.2, share_pct: 18.4, dept_dimension: 'Ch. 27 - Mineral Fuels', notes: 'DGCI&S Annual EIDB Reference' },
+            { id: 2, department: 'EIDB', trade_type: 'Import', hs_code: '7108', commodity: 'Gold (Unwrought & Semi-Manufactured)', partner_country: 'Switzerland', region: 'Europe (Non-EU)', period: 'FY 2024-25', value_usd_mn: 19420.0, value_inr_cr: 164099.0, quantity: '265 MT', yoy_growth_pct: 11.8, share_pct: 12.1, dept_dimension: 'Ch. 71 - Precious Metals', notes: 'DGCI&S Annual EIDB Reference' },
+            { id: 3, department: 'EIDB', trade_type: 'Import', hs_code: '8542', commodity: 'Electronic Integrated Circuits', partner_country: 'China', region: 'East Asia', period: 'FY 2024-25', value_usd_mn: 14890.4, value_inr_cr: 125823.9, quantity: '4.6B Units', yoy_growth_pct: 16.5, share_pct: 9.3, dept_dimension: 'Ch. 85 - Electrical Machinery', notes: 'DGCI&S Annual EIDB Reference' },
+            { id: 4, department: 'EIDB', trade_type: 'Import', hs_code: '2701', commodity: 'Coking Coal & Briquettes', partner_country: 'Australia', region: 'Oceania', period: 'FY 2024-25', value_usd_mn: 9120.8, value_inr_cr: 77070.8, quantity: '34.8 MMT', yoy_growth_pct: -3.4, share_pct: 5.7, dept_dimension: 'Ch. 27 - Mineral Fuels', notes: 'DGCI&S Annual EIDB Reference' },
+            { id: 5, department: 'EIDB', trade_type: 'Export', hs_code: '2710', commodity: 'Refined Petroleum Products', partner_country: 'Netherlands', region: 'Europe (EU)', period: 'FY 2024-25', value_usd_mn: 16450.2, value_inr_cr: 139004.2, quantity: '21.4 MMT', yoy_growth_pct: 7.6, share_pct: 13.8, dept_dimension: 'Ch. 27 - Mineral Fuels', notes: 'DGCI&S Annual EIDB Reference' },
+            { id: 6, department: 'EIDB', trade_type: 'Export', hs_code: '8517', commodity: 'Smartphones & Telecom Apparatus', partner_country: 'United States', region: 'North America', period: 'FY 2024-25', value_usd_mn: 11280.6, value_inr_cr: 95321.1, quantity: '42.5M Units', yoy_growth_pct: 34.2, share_pct: 9.5, dept_dimension: 'Ch. 85 - Electrical Machinery', notes: 'PLI Electronics Export Surge' },
+            { id: 7, department: 'EIDB', trade_type: 'Export', hs_code: '3004', commodity: 'Pharmaceutical Formulations', partner_country: 'United States', region: 'North America', period: 'FY 2024-25', value_usd_mn: 8740.0, value_inr_cr: 73853.0, quantity: '185K MT', yoy_growth_pct: 12.1, share_pct: 7.4, dept_dimension: 'Ch. 30 - Pharmaceutical Products', notes: 'DGCI&S Annual EIDB Reference' },
+            { id: 8, department: 'EIDB', trade_type: 'Export', hs_code: '7102', commodity: 'Cut & Polished Diamonds', partner_country: 'United Arab Emirates', region: 'Middle East (GCC)', period: 'FY 2024-25', value_usd_mn: 7630.3, value_inr_cr: 64476.0, quantity: '14.2M Carats', yoy_growth_pct: -4.8, share_pct: 6.4, dept_dimension: 'Ch. 71 - Gems & Jewellery', notes: 'India-UAE CEPA Corridor' },
+            { id: 9, department: 'FTSPCC', trade_type: 'Import', hs_code: '8471', commodity: 'Automatic Data Processing Machines', partner_country: 'Singapore', region: 'ASEAN', period: 'Nov 2025', value_usd_mn: 1420.5, value_inr_cr: 12003.2, quantity: '2.1M Units', yoy_growth_pct: 14.9, share_pct: 11.2, dept_dimension: 'Monthly Commodity × Country', notes: 'FTSPCC Monthly Provisional' },
+            { id: 10, department: 'FTSPCC', trade_type: 'Import', hs_code: '2902', commodity: 'Cyclic Hydrocarbons & Organic Chemicals', partner_country: 'South Korea', region: 'East Asia', period: 'Nov 2025', value_usd_mn: 980.4, value_inr_cr: 8284.4, quantity: '710K MT', yoy_growth_pct: 6.3, share_pct: 7.7, dept_dimension: 'Region-wise ASEAN/East Asia', notes: 'FTSPCC Monthly Provisional' },
+            { id: 11, department: 'FTSPCC', trade_type: 'Import', hs_code: '1511', commodity: 'Crude Palm Oil & Edible Oils', partner_country: 'Indonesia', region: 'ASEAN', period: 'Nov 2025', value_usd_mn: 1165.0, value_inr_cr: 9844.3, quantity: '1.05 MMT', yoy_growth_pct: 9.1, share_pct: 9.2, dept_dimension: 'Custom Country Group (ASEAN)', notes: 'FTSPCC Monthly Provisional' },
+            { id: 12, department: 'FTSPCC', trade_type: 'Import', hs_code: '8802', commodity: 'Aircraft & Aerospace Components', partner_country: 'France', region: 'Europe (EU)', period: 'Nov 2025', value_usd_mn: 890.2, value_inr_cr: 7522.2, quantity: '18 Units', yoy_growth_pct: 21.4, share_pct: 7.0, dept_dimension: 'Commodity × Country Matrix', notes: 'FTSPCC Monthly Provisional' },
+            { id: 13, department: 'FTSPCC', trade_type: 'Export', hs_code: '8703', commodity: 'Motor Cars & Passenger Vehicles', partner_country: 'South Africa', region: 'Africa', period: 'Nov 2025', value_usd_mn: 845.6, value_inr_cr: 7145.3, quantity: '76,400 Units', yoy_growth_pct: 15.8, share_pct: 8.9, dept_dimension: 'Monthly Commodity × Country', notes: 'FTSPCC Monthly Provisional' },
+            { id: 14, department: 'FTSPCC', trade_type: 'Export', hs_code: '1006', commodity: 'Basmati & Non-Basmati Rice', partner_country: 'Saudi Arabia', region: 'Middle East (GCC)', period: 'Nov 2025', value_usd_mn: 1090.3, value_inr_cr: 9213.0, quantity: '1.18 MMT', yoy_growth_pct: 18.2, share_pct: 11.5, dept_dimension: 'Custom Country Group (GCC)', notes: 'FTSPCC Monthly Provisional' },
+            { id: 15, department: 'FTSPCC', trade_type: 'Export', hs_code: '7208', commodity: 'Flat-Rolled Iron & Alloy Steel', partner_country: 'Italy', region: 'Europe (EU)', period: 'Nov 2025', value_usd_mn: 720.1, value_inr_cr: 6084.8, quantity: '890K MT', yoy_growth_pct: -2.1, share_pct: 7.6, dept_dimension: 'Region-wise EU Matrix', notes: 'FTSPCC Monthly Provisional' },
+            { id: 16, department: 'FTSPCC', trade_type: 'Export', hs_code: '5205', commodity: 'Cotton Yarn & Woven Textiles', partner_country: 'Bangladesh', region: 'South Asia', period: 'Nov 2025', value_usd_mn: 640.8, value_inr_cr: 5414.8, quantity: '195K MT', yoy_growth_pct: 5.4, share_pct: 6.8, dept_dimension: 'Monthly Commodity × Country', notes: 'FTSPCC Monthly Provisional' },
+            { id: 17, department: 'FTPA', trade_type: 'Import', hs_code: '8504', commodity: 'Electrical Transformers & Inverters', partner_country: 'Germany', region: 'Europe (EU)', period: 'FY 2025-26', value_usd_mn: 2340.0, value_inr_cr: 19773.0, quantity: '142K Units', yoy_growth_pct: 13.7, share_pct: 10.4, dept_dimension: 'Top-N Capital Goods Group', notes: 'FTPA Performance Matrix' },
+            { id: 18, department: 'FTPA', trade_type: 'Import', hs_code: '3102', commodity: 'Nitrogenous & Potassic Fertilizers', partner_country: 'Russia', region: 'CIS & Eurasia', period: 'FY 2025-26', value_usd_mn: 3180.5, value_inr_cr: 26875.2, quantity: '7.4 MMT', yoy_growth_pct: 8.9, share_pct: 14.1, dept_dimension: 'Region × Country Performance', notes: 'FTPA Performance Matrix' },
+            { id: 19, department: 'FTPA', trade_type: 'Import', hs_code: '9018', commodity: 'Medical & Surgical Instruments', partner_country: 'Japan', region: 'East Asia', period: 'FY 2025-26', value_usd_mn: 1560.2, value_inr_cr: 13183.7, quantity: '310K Units', yoy_growth_pct: 10.5, share_pct: 6.9, dept_dimension: 'High-Growth Import Sector', notes: 'FTPA Performance Matrix' },
+            { id: 20, department: 'FTPA', trade_type: 'Export', hs_code: '8411', commodity: 'Turbo-Jets & Precision Engineering', partner_country: 'United Kingdom', region: 'Europe (Non-EU)', period: 'FY 2025-26', value_usd_mn: 2890.4, value_inr_cr: 24423.9, quantity: '6,840 Units', yoy_growth_pct: 22.6, share_pct: 12.8, dept_dimension: 'Top-10 Engineering Group', notes: 'FTPA Top-N Country-Commodity' },
+            { id: 21, department: 'FTPA', trade_type: 'Export', hs_code: '3808', commodity: 'Agrochemicals & Crop Protection', partner_country: 'Brazil', region: 'Latin America', period: 'FY 2025-26', value_usd_mn: 1945.0, value_inr_cr: 16435.3, quantity: '285K MT', yoy_growth_pct: 17.3, share_pct: 8.6, dept_dimension: 'Emerging Market Hub', notes: 'FTPA Region × Country Growth' },
+            { id: 22, department: 'FTPA', trade_type: 'Export', hs_code: '6204', commodity: 'Ready-Made Garments & Apparel', partner_country: 'United Arab Emirates', region: 'Middle East (GCC)', period: 'FY 2025-26', value_usd_mn: 2110.8, value_inr_cr: 17836.3, quantity: '148M Pieces', yoy_growth_pct: 9.4, share_pct: 9.3, dept_dimension: 'Top-10 Textile Group', notes: 'FTPA Performance Matrix' }
+        ];
+
+        const HS_CHAPTER_INFO = {
+            '01': ['Live Animals', 'Section I: Live Animals & Animal Products'],
+            '02': ['Meat and Edible Meat Offal', 'Section I: Live Animals & Animal Products'],
+            '03': ['Fish, Crustaceans, Molluscs & Aquatic Invertebrates', 'Section I: Live Animals & Animal Products'],
+            '04': ['Dairy Produce, Birds Eggs, Natural Honey', 'Section I: Live Animals & Animal Products'],
+            '05': ['Products of Animal Origin (NES)', 'Section I: Live Animals & Animal Products'],
+            '06': ['Live Trees, Plants, Bulbs, Roots & Cut Flowers', 'Section II: Vegetable Products'],
+            '07': ['Edible Vegetables and Certain Roots & Tubers', 'Section II: Vegetable Products'],
+            '08': ['Edible Fruit and Nuts; Peel of Citrus Fruit or Melons', 'Section II: Vegetable Products'],
+            '09': ['Coffee, Tea, Maté and Spices', 'Section II: Vegetable Products'],
+            '10': ['Cereals (Rice, Wheat, Maize, Barley)', 'Section II: Vegetable Products'],
+            '11': ['Products of the Milling Industry; Malt; Starches', 'Section II: Vegetable Products'],
+            '12': ['Oil Seeds, Oleaginous Fruits, Medicinal Plants & Straw', 'Section II: Vegetable Products'],
+            '13': ['Lac, Gums, Resins and Other Vegetable Saps & Extracts', 'Section II: Vegetable Products'],
+            '14': ['Vegetable Plaiting Materials & Vegetable Products (NES)', 'Section II: Vegetable Products'],
+            '15': ['Animal, Vegetable or Microbial Fats and Oils', 'Section III: Animal or Vegetable Fats & Oils'],
+            '16': ['Preparations of Meat, Fish or Crustaceans', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '17': ['Sugars and Sugar Confectionery', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '18': ['Cocoa and Cocoa Preparations', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '19': ['Preparations of Cereals, Flour, Starch or Milk; Pastry', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '20': ['Preparations of Vegetables, Fruit, Nuts or Plant Parts', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '21': ['Miscellaneous Edible Preparations', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '22': ['Beverages, Spirits and Vinegar', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '23': ['Residues & Waste from Food Industries; Animal Fodder', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '24': ['Tobacco and Manufactured Tobacco Substitutes', 'Section IV: Prepared Foodstuffs & Beverages'],
+            '25': ['Salt; Sulphur; Earths & Stone; Plastering Materials, Lime & Cement', 'Section V: Mineral Products'],
+            '26': ['Ores, Slag and Ash', 'Section V: Mineral Products'],
+            '27': ['Mineral Fuels, Mineral Oils & Products of Distillation', 'Section V: Mineral Products'],
+            '28': ['Inorganic Chemicals; Compounds of Precious Metals or Rare-Earths', 'Section VI: Chemical & Allied Industries'],
+            '29': ['Organic Chemicals', 'Section VI: Chemical & Allied Industries'],
+            '30': ['Pharmaceutical Products', 'Section VI: Chemical & Allied Industries'],
+            '31': ['Fertilisers', 'Section VI: Chemical & Allied Industries'],
+            '32': ['Tanning or Dyeing Extracts; Dyes, Pigments, Paints & Inks', 'Section VI: Chemical & Allied Industries'],
+            '33': ['Essential Oils, Resinoids, Perfumery & Cosmetic Preparations', 'Section VI: Chemical & Allied Industries'],
+            '34': ['Soap, Washing Preparations, Lubricating Preparations & Waxes', 'Section VI: Chemical & Allied Industries'],
+            '35': ['Albuminoidal Substances; Modified Starches; Glues; Enzymes', 'Section VI: Chemical & Allied Industries'],
+            '36': ['Explosives; Pyrotechnic Products; Matches; Combustible Prep.', 'Section VI: Chemical & Allied Industries'],
+            '37': ['Photographic or Cinematographic Goods', 'Section VI: Chemical & Allied Industries'],
+            '38': ['Miscellaneous Chemical Products (Agrochemicals, Catalysts)', 'Section VI: Chemical & Allied Industries'],
+            '39': ['Plastics and Articles Thereof', 'Section VII: Plastics & Rubber'],
+            '40': ['Rubber and Articles Thereof', 'Section VII: Plastics & Rubber'],
+            '41': ['Raw Hides and Skins (Other Than Furskins) & Leather', 'Section VIII: Hides, Skins & Leather'],
+            '42': ['Articles of Leather; Saddlery, Travel Goods & Handbags', 'Section VIII: Hides, Skins & Leather'],
+            '43': ['Furskins and Artificial Fur; Manufactures Thereof', 'Section VIII: Hides, Skins & Leather'],
+            '44': ['Wood and Articles of Wood; Wood Charcoal', 'Section IX: Wood & Articles of Wood'],
+            '45': ['Cork and Articles of Cork', 'Section IX: Wood & Articles of Wood'],
+            '46': ['Manufactures of Straw, Esparto or Plaiting Materials; Basketware', 'Section IX: Wood & Articles of Wood'],
+            '47': ['Pulp of Wood or Fibrous Cellulosic Material; Recovered Paper', 'Section X: Pulp, Paper & Paperboard'],
+            '48': ['Paper and Paperboard; Articles of Paper Pulp or Paperboard', 'Section X: Pulp, Paper & Paperboard'],
+            '49': ['Printed Books, Newspapers, Pictures & Other Printing Products', 'Section X: Pulp, Paper & Paperboard'],
+            '50': ['Silk', 'Section XI: Textiles & Textile Articles'],
+            '51': ['Wool, Fine or Coarse Animal Hair; Horsehair Yarn & Woven Fabric', 'Section XI: Textiles & Textile Articles'],
+            '52': ['Cotton (Raw Cotton, Yarn & Woven Fabrics)', 'Section XI: Textiles & Textile Articles'],
+            '53': ['Other Vegetable Textile Fibres; Paper Yarn & Woven Fabrics', 'Section XI: Textiles & Textile Articles'],
+            '54': ['Man-Made Filaments; Strip of Man-Made Textile Materials', 'Section XI: Textiles & Textile Articles'],
+            '55': ['Man-Made Staple Fibres', 'Section XI: Textiles & Textile Articles'],
+            '56': ['Wadding, Felt & Nonwovens; Special Yarns; Twine & Cordage', 'Section XI: Textiles & Textile Articles'],
+            '57': ['Carpets and Other Textile Floor Coverings', 'Section XI: Textiles & Textile Articles'],
+            '58': ['Special Woven Fabrics; Tufted Textile Fabrics; Lace & Tapestries', 'Section XI: Textiles & Textile Articles'],
+            '59': ['Impregnated, Coated, Covered or Laminated Textile Fabrics', 'Section XI: Textiles & Textile Articles'],
+            '60': ['Knitted or Crocheted Fabrics', 'Section XI: Textiles & Textile Articles'],
+            '61': ['Articles of Apparel & Clothing Accessories, Knitted or Crocheted', 'Section XI: Textiles & Textile Articles'],
+            '62': ['Articles of Apparel & Clothing Accessories, Not Knitted', 'Section XI: Textiles & Textile Articles'],
+            '63': ['Other Made-Up Textile Articles; Sets; Worn Clothing & Rags', 'Section XI: Textiles & Textile Articles'],
+            '64': ['Footwear, Gaiters and the Like; Parts of Such Articles', 'Section XII: Footwear & Headgear'],
+            '65': ['Headgear and Parts Thereof', 'Section XII: Footwear & Headgear'],
+            '66': ['Umbrellas, Sun Umbrellas, Walking-Sticks & Parts Thereof', 'Section XII: Footwear & Headgear'],
+            '67': ['Prepared Feathers, Artificial Flowers & Articles of Human Hair', 'Section XII: Footwear & Headgear'],
+            '68': ['Articles of Stone, Plaster, Cement, Asbestos, Mica or Similar', 'Section XIII: Stone, Plaster, Ceramic & Glass'],
+            '69': ['Ceramic Products', 'Section XIII: Stone, Plaster, Ceramic & Glass'],
+            '70': ['Glass and Glassware', 'Section XIII: Stone, Plaster, Ceramic & Glass'],
+            '71': ['Natural/Cultured Pearls, Precious Stones, Precious Metals & Jewellery', 'Section XIV: Pearls, Precious Stones & Metals'],
+            '72': ['Iron and Steel', 'Section XV: Base Metals & Articles'],
+            '73': ['Articles of Iron or Steel', 'Section XV: Base Metals & Articles'],
+            '74': ['Copper and Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '75': ['Nickel and Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '76': ['Aluminium and Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '78': ['Lead and Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '79': ['Zinc and Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '80': ['Tin and Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '81': ['Other Base Metals; Cermets; Articles Thereof', 'Section XV: Base Metals & Articles'],
+            '82': ['Tools, Implements, Cutlery, Spoons & Forks of Base Metal', 'Section XV: Base Metals & Articles'],
+            '83': ['Miscellaneous Articles of Base Metal', 'Section XV: Base Metals & Articles'],
+            '84': ['Nuclear Reactors, Boilers, Machinery & Mechanical Appliances', 'Section XVI: Machinery & Electrical Equipment'],
+            '85': ['Electrical Machinery, Telecom, Sound & TV Equipment & Parts', 'Section XVI: Machinery & Electrical Equipment'],
+            '86': ['Railway or Tramway Locomotives, Rolling-Stock & Track Fixtures', 'Section XVII: Vehicles, Aircraft & Vessels'],
+            '87': ['Vehicles Other Than Railway/Tramway Rolling-Stock & Parts', 'Section XVII: Vehicles, Aircraft & Vessels'],
+            '88': ['Aircraft, Spacecraft, and Parts Thereof', 'Section XVII: Vehicles, Aircraft & Vessels'],
+            '89': ['Ships, Boats and Floating Structures', 'Section XVII: Vehicles, Aircraft & Vessels'],
+            '90': ['Optical, Photographic, Medical, Precision & Measuring Instruments', 'Section XVIII: Optical, Medical & Precision'],
+            '91': ['Clocks and Watches and Parts Thereof', 'Section XVIII: Optical, Medical & Precision'],
+            '92': ['Musical Instruments; Parts and Accessories', 'Section XVIII: Optical, Medical & Precision'],
+            '93': ['Arms and Ammunition; Parts and Accessories Thereof', 'Section XIX: Arms and Ammunition'],
+            '94': ['Furniture; Bedding, Lamps & Prefabricated Buildings', 'Section XX: Miscellaneous Manufactured Articles'],
+            '95': ['Toys, Games and Sports Requisites; Parts & Accessories', 'Section XX: Miscellaneous Manufactured Articles'],
+            '96': ['Miscellaneous Manufactured Articles', 'Section XX: Miscellaneous Manufactured Articles'],
+            '97': ['Works of Art, Collectors Pieces and Antiques', 'Section XXI: Works of Art & Antiques'],
+            '98': ['Project Imports; Laboratory Chemicals; Baggage & Postal Goods', 'Section XXII: Special Classification (India)'],
+            '99': ['Miscellaneous Goods & Services (Special Trade Classifications)', 'Section XXII: Special Classification (India)']
+        };
+
+        const HS_HEADING_HINTS = {
+            '1006': 'Rice (Basmati, Non-Basmati, Semi-milled or wholly milled rice)',
+            '1511': 'Palm oil and its fractions, whether or not refined',
+            '2701': 'Coal; briquettes, ovoids and similar solid fuels manufactured from coal',
+            '2709': 'Petroleum oils and oils obtained from bituminous minerals, crude',
+            '2710': 'Petroleum oils and oils obtained from bituminous minerals, other than crude (Refined Fuels)',
+            '2902': 'Cyclic hydrocarbons (Benzene, Toluene, Xylenes, Styrene)',
+            '3004': 'Medicaments / Pharmaceutical formulations put up in measured doses or retail packings',
+            '3102': 'Mineral or chemical fertilisers, nitrogenous (Urea, Ammonium Nitrate)',
+            '3808': 'Insecticides, rodenticides, fungicides, herbicides & plant-growth regulators',
+            '5205': 'Cotton yarn (other than sewing thread), containing 85% or more by weight of cotton',
+            '6204': 'Womens or girls suits, ensembles, jackets, dresses, skirts & trousers (not knitted)',
+            '7102': 'Diamonds, whether or not worked, but not mounted or set',
+            '7108': 'Gold (including gold plated with platinum) unwrought or in semi-manufactured forms',
+            '7208': 'Flat-rolled products of iron or non-alloy steel, hot-rolled, not clad or coated',
+            '8411': 'Turbo-jets, turbo-propellers and other gas turbines',
+            '8471': 'Automatic data processing machines (Servers, Laptops, Workstations) & units',
+            '8504': 'Electrical transformers, static converters (rectifiers/inverters) and inductors',
+            '8517': 'Telephone sets, smartphones & apparatus for transmission/reception of voice, images or data',
+            '8541': 'Semiconductor devices, LEDs, and Solar Photovoltaic (PV) cells & modules',
+            '8542': 'Electronic integrated circuits (ICs / Microprocessors / Memory chips)',
+            '8703': 'Motor cars and other motor vehicles principally designed for transport of persons',
+            '8802': 'Other aircraft (helicopters, aeroplanes); spacecraft & launch vehicles',
+            '9018': 'Instruments and appliances used in medical, surgical, dental or veterinary sciences'
+        };
+
+        window.ieState = {
+            sidebarMode: 'DEPT',
+            department: '',
+            flow: '',
+            hsQuery: '',
+            year: 'All',
+            hasSearched: false,
+            deptOffset: 0,
+            deptLimit: 100,
+            deptTotal: 0,
+            deptTotalUsd: 0,
+            deptItems: [],
+            deptYears: [],
+            directHsQuery: '',
+            directYear: 'All',
+            directOffset: 0,
+            directLimit: 100,
+            directTotal: 0,
+            directTotalUsd: 0,
+            directItems: [],
+            directYears: [],
+            records: [],
+            backendConnected: false,
+            sourceTable: ''
+        };
+
+        function ieEsc(v) {
+            return String(v == null ? '' : v)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function ieApiBase() {
+            const devPorts = new Set(['3000', '5173', '5500', '5501']);
+            return (window.location.protocol === 'file:' || devPorts.has(window.location.port))
+                ? 'http://127.0.0.1:8000'
+                : '';
+        }
+
+        function ieFmtUsd(val) {
+            const n = Number(val || 0);
+            if (!Number.isFinite(n)) return '$0M';
+            return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 1 }) + 'M';
+        }
+
+        function ieFmtInr(val) {
+            const n = Number(val || 0);
+            if (!Number.isFinite(n)) return '₹0 Cr';
+            return '₹' + Math.round(n).toLocaleString('en-IN') + ' Cr';
+        }
+
+        function loadIELocalFallback() {
+            try {
+                const raw = localStorage.getItem(IE_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        return parsed;
+                    }
+                }
+            } catch (_e) {}
+            const seed = IE_SEED_RECORDS.map(r => ({ ...r }));
+            saveIELocalFallback(seed);
+            return seed;
+        }
+
+        function saveIELocalFallback(records) {
+            try {
+                localStorage.setItem(IE_STORAGE_KEY, JSON.stringify(records));
+            } catch (_e) {}
+        }
+
+        function updateIEStorageBadge(connected, sourceTable) {
+            const badge = document.getElementById('ie-storage-badge');
+            if (!badge) return;
+            if (connected) {
+                const tbl = sourceTable || 'import_data & export_data';
+                badge.innerHTML = `<i class="fa-solid fa-database me-1"></i>MySQL: ${ieEsc(tbl)} (Live)`;
+                badge.className = 'badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill small fw-semibold';
+            } else {
+                badge.innerHTML = '<i class="fa-solid fa-hard-drive me-1"></i>Local Browser Store (Offline Mode)';
+                badge.className = 'badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-1 rounded-pill small fw-semibold';
+            }
+        }
+
+        window.reloadImportExportModule = async function (opts) {
+            const refreshFlag = opts && opts.refresh ? '&refresh=1' : '';
+            try {
+                const res = await fetch(ieApiBase() + '/api/trade/records?flow=Import&department=All&limit=25&offset=0' + refreshFlag, { credentials: 'include' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.ok) {
+                        window.ieState.backendConnected = true;
+                        window.ieState.sourceTable = data.source_table || 'import_data';
+                        if (Array.isArray(data.years)) {
+                            window.ieState.deptYears = data.years;
+                            window.ieState.directYears = data.years;
+                        }
+                        updateIEStorageBadge(true, 'import_data & export_data');
+                        const mode = window.ieState.sidebarMode || 'DEPT';
+                        if (mode === 'IMPORT' || mode === 'EXPORT') {
+                            await runDirectFlowLiveQuery();
+                            return true;
+                        }
+                        if (window.ieState.department && window.ieState.flow && window.ieState.hasSearched && window.ieState.hsQuery) {
+                            await runDeptLiveSearch();
+                            return true;
+                        }
+                        renderImportExportModule();
+                        return true;
+                    }
+                }
+            } catch (_e) {}
+            window.ieState.backendConnected = false;
+            window.ieState.records = loadIELocalFallback();
+            updateIEStorageBadge(false);
+            renderImportExportModule();
+            return false;
+        };
+
+        async function reconnectIEDatabase() {
+            const btn = document.getElementById('ie-btn-reconnect');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i>Connecting...';
+            }
+            try {
+                await fetch(ieApiBase() + '/api/database/connect', { credentials: 'include' }).catch(() => null);
+                const ok = await window.reloadImportExportModule({ refresh: true });
+                if (ok && window.LiveMatrix && typeof window.LiveMatrix.refreshAutomationControl === 'function') {
+                    window.LiveMatrix.refreshAutomationControl(true, { initConnect: true }).catch(() => null);
+                }
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml || '<i class="fa-solid fa-rotate me-1"></i>Reconnect DB';
+                }
+            }
+        }
+
+        function normalizeHSCode(raw) {
+            return String(raw || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12);
+        }
+
+        function populateIEYearDropdownFromList(selId, yearsList, curVal) {
+            const sel = document.getElementById(selId);
+            if (!sel) return curVal || 'All';
+            const cleanYears = Array.from(new Set((yearsList || []).map(y => String(y || '').trim()).filter(Boolean)));
+            sel.innerHTML = '<option value="All">All Years</option>' + cleanYears.map(y => `<option value="${ieEsc(y)}">${ieEsc(y)}</option>`).join('');
+            const chosen = cleanYears.includes(curVal) ? curVal : 'All';
+            sel.value = chosen;
+            return chosen;
+        }
+
+        async function fetchLiveTradeRecords({ flow, department, hsCode, year, limit, offset }) {
+            const qs = new URLSearchParams({
+                flow: flow || 'Import',
+                department: department || 'All',
+                hs_code: hsCode || '',
+                year: year || 'All',
+                limit: String(limit || 100),
+                offset: String(offset || 0),
+            });
+            const res = await fetch(ieApiBase() + '/api/trade/records?' + qs.toString(), { credentials: 'include' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            window.ieState.backendConnected = true;
+            window.ieState.sourceTable = data.source_table || '';
+            updateIEStorageBadge(true, 'import_data & export_data');
+            return data;
+        }
+
+        function populateIEYearDropdown(allRecords) {
+            if (window.ieState.backendConnected && window.ieState.deptYears.length) {
+                window.ieState.year = populateIEYearDropdownFromList('ie-year-select', window.ieState.deptYears, window.ieState.year);
+                return;
+            }
+            const dept = window.ieState.department;
+            const scoped = dept ? allRecords.filter(r => r.department === dept) : allRecords;
+            const periods = Array.from(new Set(scoped.map(r => String(r.period || r.financial_year || '').trim()).filter(Boolean))).sort().reverse();
+            window.ieState.year = populateIEYearDropdownFromList('ie-year-select', periods, window.ieState.year);
+        }
+
+        function selectIEDepartment(dept) {
+            if (!IE_DEPARTMENTS.includes(dept)) return;
+            window.ieState.department = dept;
+            window.ieState.flow = '';
+            window.ieState.hasSearched = false;
+            window.ieState.deptOffset = 0;
+
+            IE_DEPARTMENTS.forEach(d => {
+                document.getElementById('ie-dept-btn-' + d)?.classList.toggle('is-selected', d === dept);
+            });
+
+            document.getElementById('ie-dept-action-card')?.classList.remove('d-none');
+            const badge = document.getElementById('ie-selected-dept-badge');
+            if (badge) badge.textContent = `Department: ${dept}`;
+
+            document.getElementById('ie-tab-Import')?.classList.remove('active');
+            document.getElementById('ie-tab-Export')?.classList.remove('active');
+            document.getElementById('ie-hs-search-step')?.classList.add('d-none');
+
+            const upDept = document.getElementById('ie-upload-dept');
+            if (upDept) upDept.value = dept;
+
+            renderImportExportModule();
+        }
+
+        async function onSelectIEFlow(flow) {
+            window.ieState.flow = flow === 'Export' ? 'Export' : 'Import';
+            window.ieState.deptOffset = 0;
+            document.getElementById('ie-tab-Import')?.classList.toggle('active', window.ieState.flow === 'Import');
+            document.getElementById('ie-tab-Export')?.classList.toggle('active', window.ieState.flow === 'Export');
+            document.getElementById('ie-hs-search-step')?.classList.remove('d-none');
+
+            const flowLbl = document.getElementById('ie-search-flow-label');
+            if (flowLbl) flowLbl.textContent = window.ieState.flow;
+
+            const upFlow = document.getElementById('ie-upload-flow');
+            if (upFlow) upFlow.value = window.ieState.flow;
+
+            if (window.ieState.backendConnected) {
+                try {
+                    const meta = await fetchLiveTradeRecords({
+                        flow: window.ieState.flow,
+                        department: window.ieState.department,
+                        hsCode: window.ieState.hasSearched ? window.ieState.hsQuery : '',
+                        year: window.ieState.year,
+                        limit: window.ieState.hasSearched ? window.ieState.deptLimit : 1,
+                        offset: 0,
+                    });
+                    if (Array.isArray(meta.years)) window.ieState.deptYears = meta.years;
+                    if (window.ieState.hasSearched && window.ieState.hsQuery) {
+                        window.ieState.deptItems = meta.items || [];
+                        window.ieState.deptTotal = Number(meta.total || 0);
+                        window.ieState.deptTotalUsd = Number(meta.total_value_usd_m || 0);
+                    }
+                } catch (_e) {}
+            }
+            renderImportExportModule();
+            if (!window.ieState.hasSearched) {
+                setTimeout(() => document.getElementById('ie-hs-search-input')?.focus(), 80);
+            }
+        }
+
+        async function onYearDropdownChange() {
+            const sel = document.getElementById('ie-year-select');
+            window.ieState.year = sel ? (sel.value || 'All') : 'All';
+            window.ieState.deptOffset = 0;
+            if (window.ieState.hasSearched && window.ieState.hsQuery) {
+                await runDeptLiveSearch();
+            }
+        }
+
+        function onHSCodeInput(inputEl) {
+            const raw = String(inputEl?.value || '');
+            const cleaned = raw.replace(/[^A-Za-z0-9. ]/g, '');
+            const msgEl = document.getElementById('ie-hs-validation-msg');
+            if (cleaned !== raw) {
+                inputEl.value = cleaned;
+                if (msgEl) msgEl.textContent = 'Enter a valid HS / Commodity code (e.g. 01, 0101, 2709, A1).';
+            } else if (msgEl) {
+                msgEl.textContent = '';
+            }
+            window.ieState.hsQuery = normalizeHSCode(inputEl.value);
+            if (!window.ieState.hsQuery) {
+                window.ieState.hasSearched = false;
+                renderImportExportModule();
+            }
+        }
+
+        async function runDeptLiveSearch() {
+            const msgEl = document.getElementById('ie-hs-validation-msg');
+            if (window.ieState.backendConnected) {
+                try {
+                    const data = await fetchLiveTradeRecords({
+                        flow: window.ieState.flow,
+                        department: window.ieState.department,
+                        hsCode: window.ieState.hsQuery,
+                        year: window.ieState.year,
+                        limit: window.ieState.deptLimit,
+                        offset: window.ieState.deptOffset,
+                    });
+                    window.ieState.deptItems = data.items || [];
+                    window.ieState.deptTotal = Number(data.total || 0);
+                    window.ieState.deptTotalUsd = Number(data.total_value_usd_m || 0);
+                    if (Array.isArray(data.years)) window.ieState.deptYears = data.years;
+                } catch (err) {
+                    if (msgEl) msgEl.textContent = err.message;
+                }
+            }
+            renderImportExportModule();
+        }
+
+        async function searchByHSCode() {
+            const msgEl = document.getElementById('ie-hs-validation-msg');
+            if (!window.ieState.department) {
+                if (msgEl) msgEl.textContent = 'Please select a department (EIDB, FTSPCC, or FTPA) first.';
+                return;
+            }
+            if (!window.ieState.flow) {
+                if (msgEl) msgEl.textContent = 'Please select the Import or Export tab first.';
+                return;
+            }
+            const inputEl = document.getElementById('ie-hs-search-input');
+            const norm = normalizeHSCode(inputEl?.value || '');
+            if (!norm) {
+                if (msgEl) msgEl.textContent = 'Please enter an HS Code to search (e.g. 01, 0101, 2709).';
+                window.ieState.hasSearched = false;
+                renderImportExportModule();
+                return;
+            }
+            if (msgEl) msgEl.textContent = '';
+            window.ieState.hsQuery = norm;
+            window.ieState.hasSearched = true;
+            window.ieState.deptOffset = 0;
+            await runDeptLiveSearch();
+        }
+
+        async function changeIEResultsPage(delta) {
+            const nextOffset = Math.max(0, window.ieState.deptOffset + delta * window.ieState.deptLimit);
+            if (nextOffset >= window.ieState.deptTotal && delta > 0) return;
+            window.ieState.deptOffset = nextOffset;
+            await runDeptLiveSearch();
+        }
+
+        function clearHSCodeSearch() {
+            const inputEl = document.getElementById('ie-hs-search-input');
+            const msgEl = document.getElementById('ie-hs-validation-msg');
+            const yrSel = document.getElementById('ie-year-select');
+            if (inputEl) inputEl.value = '';
+            if (msgEl) msgEl.textContent = '';
+            if (yrSel) yrSel.value = 'All';
+            window.ieState.hsQuery = '';
+            window.ieState.year = 'All';
+            window.ieState.hasSearched = false;
+            window.ieState.deptOffset = 0;
+            window.ieState.deptItems = [];
+            renderImportExportModule();
+        }
+
+        function lookupHSInfo(hsQuery) {
+            const q = normalizeHSCode(hsQuery);
+            if (!q) return null;
+            const chKey = q.length >= 2 ? q.slice(0, 2).padStart(2, '0') : q.padStart(2, '0');
+            const chEntry = HS_CHAPTER_INFO[chKey];
+            const hdKey = q.length >= 4 ? q.slice(0, 4) : '';
+            const hdDesc = hdKey ? HS_HEADING_HINTS[hdKey] : '';
+            return {
+                code: q,
+                chapter: chKey,
+                chapterTitle: chEntry ? chEntry[0] : `Code ${q}`,
+                section: chEntry ? chEntry[1] : 'DGCI&S / TradeStat Classification',
+                headingDesc: hdDesc || (chEntry ? chEntry[0] : `Commodity / HS Code ${q}`),
+            };
+        }
+
+        function renderHSCodeInfo(hsQuery, matchingRows, totalCountOverride, totalUsdOverride) {
+            const body = document.getElementById('ie-hs-info-body');
+            if (!body) return;
+            const info = lookupHSInfo(hsQuery);
+            if (!info) return;
+
+            const dept = window.ieState.department;
+            const flow = window.ieState.flow;
+            const year = window.ieState.year || 'All';
+            const totalRows = totalCountOverride != null ? totalCountOverride : matchingRows.length;
+            const totalUsd = totalUsdOverride != null
+                ? totalUsdOverride
+                : matchingRows.reduce((a, r) => a + Number(r.value_usd_m ?? r.value_usd_mn ?? 0), 0);
+            const firstRow = matchingRows[0] || {};
+            const chapterText = firstRow.chapter_name || info.chapterTitle;
+            const headingText = firstRow.heading_name || info.headingDesc;
+            const flowCls = flow === 'Export' ? 'text-success' : 'text-primary';
+
+            body.innerHTML = `
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3 pb-3 border-bottom" style="border-color: var(--border-color) !important;">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="badge bg-primary fs-6 px-3 py-1">HS ${ieEsc(info.code)}</span>
+                            <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1">Dept: ${ieEsc(dept)}</span>
+                            <span class="badge ${flow === 'Export' ? 'ie-flow-pill-export' : 'ie-flow-pill-import'} px-2 py-1">${ieEsc(flow)}</span>
+                            <span class="badge bg-secondary-subtle text-secondary px-2 py-1">Year: ${ieEsc(year === 'All' ? 'All Years' : year)}</span>
+                        </div>
+                        <h5 class="fw-bold mb-1 text-main">${ieEsc(chapterText)}</h5>
+                        <div class="small text-muted">${ieEsc(headingText)}</div>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4 col-6">
+                        <div class="p-2 rounded-3 h-100" style="background: var(--bg-subtle-box); border: 1px solid var(--border-color);">
+                            <div class="kpi-title mb-1">${ieEsc(flow)} Value (US $M)</div>
+                            <div class="fs-5 fw-bold ${flowCls}">$${Number(totalUsd || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}M</div>
+                            <div class="small text-muted">${ieEsc(firstRow.currency || 'US $ Million')}</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-6">
+                        <div class="p-2 rounded-3 h-100" style="background: var(--bg-subtle-box); border: 1px solid var(--border-color);">
+                            <div class="kpi-title mb-1">Matching Records</div>
+                            <div class="fs-5 fw-bold text-main">${Number(totalRows).toLocaleString()}</div>
+                            <div class="small text-muted">Showing ${matchingRows.length} on this page</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-12">
+                        <div class="p-2 rounded-3 h-100" style="background: var(--bg-subtle-box); border: 1px solid var(--border-color);">
+                            <div class="kpi-title mb-1">Data Source</div>
+                            <div class="small fw-semibold text-main text-truncate" title="${ieEsc(firstRow.data_source || 'DGCI&S')}">${ieEsc(firstRow.data_source || 'DGCI&S / Ministry of Commerce')}</div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function syncIEFormLabels() {
+            const dept = document.querySelector('input[name="ie-form-dept"]:checked')?.value || 'EIDB';
+            const flow = document.querySelector('input[name="ie-form-flow"]:checked')?.value || 'Import';
+            const editId = document.getElementById('ie-edit-id')?.value;
+            const meta = IE_DEPT_META[dept] || IE_DEPT_META.EIDB;
+
+            const dimLabel = document.getElementById('ie-dimension-label');
+            const dimInput = document.getElementById('ie-input-dimension');
+            if (dimLabel) dimLabel.textContent = meta.dimLabel;
+            if (dimInput) dimInput.placeholder = meta.dimPlaceholder;
+
+            const btn = document.getElementById('ie-form-submit-btn');
+            if (btn) {
+                if (editId) {
+                    btn.className = 'btn btn-sm btn-warning fw-semibold flex-grow-1 py-2';
+                    btn.innerHTML = `<i class="fa-solid fa-check me-1"></i>Update ${dept} ${flow} Record`;
+                } else if (flow === 'Export') {
+                    btn.className = 'btn btn-sm btn-success fw-semibold flex-grow-1 py-2';
+                    btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i>Save ${dept} Export Data`;
+                } else {
+                    btn.className = 'btn btn-sm btn-primary fw-semibold flex-grow-1 py-2';
+                    btn.innerHTML = `<i class="fa-solid fa-floppy-disk me-1"></i>Save ${dept} Import Data`;
+                }
+            }
+        }
+
+        function openIEAddModal() {
+            const modalEl = document.getElementById('ieAddDataModal');
+            if (modalEl && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        }
+
+        function openIEAddForm(deptOverride, flowOverride, hsCodeOverride) {
+            const dept = deptOverride || (IE_DEPARTMENTS.includes(window.ieState.department) ? window.ieState.department : 'EIDB');
+            const flow = (flowOverride || window.ieState.flow) === 'Export' ? 'Export' : 'Import';
+            resetIEForm();
+            const deptRad = document.getElementById('ie-form-dept-' + dept);
+            if (deptRad) deptRad.checked = true;
+            const flowRad = document.getElementById('ie-form-flow-' + flow);
+            if (flowRad) flowRad.checked = true;
+            const hsVal = hsCodeOverride || window.ieState.hsQuery || '';
+            const hsInput = document.getElementById('ie-input-hs');
+            if (hsInput && hsVal) hsInput.value = hsVal;
+            syncIEFormLabels();
+            openIEAddModal();
+            setTimeout(() => document.getElementById('ie-input-commodity')?.focus(), 250);
+        }
+
+        function resetIEForm() {
+            const form = document.getElementById('ie-add-form');
+            if (form) form.reset();
+            const editEl = document.getElementById('ie-edit-id');
+            if (editEl) editEl.value = '';
+            const periodEl = document.getElementById('ie-input-period');
+            if (periodEl && !periodEl.value) periodEl.value = 'FY 2025-26';
+            const cancelBtn = document.getElementById('ie-form-cancel-btn');
+            if (cancelBtn) cancelBtn.classList.add('d-none');
+            const heading = document.getElementById('ie-form-heading');
+            if (heading) heading.innerHTML = '<i class="fa-solid fa-folder-plus text-primary me-2"></i>Add Import / Export Data (EIDB / FTSPCC / FTPA)';
+            const msgEl = document.getElementById('ie-form-msg');
+            if (msgEl) msgEl.innerHTML = '';
+            if (IE_DEPARTMENTS.includes(window.ieState.department)) {
+                const rad = document.getElementById('ie-form-dept-' + window.ieState.department);
+                if (rad) rad.checked = true;
+            }
+            const flowRad = document.getElementById('ie-form-flow-' + (window.ieState.flow || 'Import'));
+            if (flowRad) flowRad.checked = true;
+            syncIEFormLabels();
+        }
+
+        async function submitIEForm(e) {
+            e.preventDefault();
+            const msgEl = document.getElementById('ie-form-msg');
+            const editId = (document.getElementById('ie-edit-id')?.value || '').trim();
+            const dept = document.querySelector('input[name="ie-form-dept"]:checked')?.value || 'EIDB';
+            const flow = document.querySelector('input[name="ie-form-flow"]:checked')?.value || 'Import';
+            const usdVal = parseFloat(document.getElementById('ie-input-usd')?.value || '0') || 0;
+            const inrRaw = (document.getElementById('ie-input-inr')?.value || '').trim();
+            const inrVal = inrRaw === '' ? Number((usdVal * 8.45).toFixed(2)) : (parseFloat(inrRaw) || 0);
+
+            const payload = {
+                department: dept,
+                trade_type: flow,
+                hs_code: (document.getElementById('ie-input-hs')?.value || '').trim(),
+                commodity: (document.getElementById('ie-input-commodity')?.value || '').trim(),
+                partner_country: (document.getElementById('ie-input-country')?.value || '').trim(),
+                region: document.getElementById('ie-input-region')?.value || 'Global',
+                period: (document.getElementById('ie-input-period')?.value || 'FY 2025-26').trim() || 'FY 2025-26',
+                value_usd_mn: usdVal,
+                value_inr_cr: inrVal,
+                quantity: (document.getElementById('ie-input-qty')?.value || '').trim(),
+                yoy_growth_pct: parseFloat(document.getElementById('ie-input-yoy')?.value || '0') || 0,
+                share_pct: parseFloat(document.getElementById('ie-input-share')?.value || '0') || 0,
+                dept_dimension: (document.getElementById('ie-input-dimension')?.value || '').trim(),
+                notes: (document.getElementById('ie-input-notes')?.value || '').trim(),
+            };
+
+            if (!payload.commodity || !payload.partner_country) {
+                if (msgEl) msgEl.innerHTML = '<span class="text-danger fw-semibold">Commodity and Partner Country are required.</span>';
+                return;
+            }
+
+            if (window.ieState.backendConnected) {
+                try {
+                    const url = editId ? `${ieApiBase()}/api/import-export/${Number(editId)}` : `${ieApiBase()}/api/import-export`;
+                    const res = await fetch(url, {
+                        method: editId ? 'PUT' : 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Failed saving trade record.');
+                    await window.reloadImportExportModule();
+                    resetIEForm();
+                    if (editId) {
+                        const modalEl = document.getElementById('ieAddDataModal');
+                        if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getInstance(modalEl)?.hide();
+                    }
+                    if (msgEl) msgEl.innerHTML = `<span class="text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Saved ${ieEsc(dept)} ${ieEsc(flow)} record to database.</span>`;
+                    return;
+                } catch (err) {
+                    if (msgEl) msgEl.innerHTML = `<span class="text-danger fw-semibold">${ieEsc(err.message)}</span>`;
+                    return;
+                }
+            }
+
+            // Local Browser Store fallback
+            const recs = window.ieState.records.length ? window.ieState.records : loadIELocalFallback();
+            if (editId) {
+                const idx = recs.findIndex(r => Number(r.id) === Number(editId));
+                if (idx >= 0) recs[idx] = { ...recs[idx], ...payload, id: Number(editId) };
+            } else {
+                const nextId = recs.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
+                recs.unshift({ id: nextId, ...payload });
+            }
+            window.ieState.records = recs;
+            saveIELocalFallback(recs);
+            resetIEForm();
+            if (editId) {
+                const modalEl = document.getElementById('ieAddDataModal');
+                if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getInstance(modalEl)?.hide();
+            }
+            renderImportExportModule();
+            if (msgEl) msgEl.innerHTML = `<span class="text-success fw-semibold"><i class="fa-solid fa-circle-check me-1"></i>Saved ${ieEsc(dept)} ${ieEsc(flow)} record locally.</span>`;
+        }
+
+        function editIERecord(id) {
+            const rec = (window.ieState.records || []).find(r => Number(r.id) === Number(id));
+            if (!rec) return;
+            document.getElementById('ie-edit-id').value = String(rec.id);
+            const deptRad = document.getElementById('ie-form-dept-' + rec.department);
+            if (deptRad) deptRad.checked = true;
+            const flowRad = document.getElementById('ie-form-flow-' + rec.trade_type);
+            if (flowRad) flowRad.checked = true;
+            document.getElementById('ie-input-hs').value = rec.hs_code || '';
+            document.getElementById('ie-input-period').value = rec.period || 'FY 2025-26';
+            document.getElementById('ie-input-commodity').value = rec.commodity || '';
+            document.getElementById('ie-input-country').value = rec.partner_country || '';
+            const regSel = document.getElementById('ie-input-region');
+            if (regSel) {
+                const hasOpt = Array.from(regSel.options).some(o => o.value === rec.region);
+                if (!hasOpt && rec.region) {
+                    const opt = document.createElement('option');
+                    opt.value = rec.region;
+                    opt.textContent = rec.region;
+                    regSel.appendChild(opt);
+                }
+                regSel.value = rec.region || 'Global';
+            }
+            document.getElementById('ie-input-qty').value = rec.quantity || '';
+            document.getElementById('ie-input-usd').value = rec.value_usd_mn ?? 0;
+            document.getElementById('ie-input-inr').value = rec.value_inr_cr ?? 0;
+            document.getElementById('ie-input-yoy').value = rec.yoy_growth_pct ?? 0;
+            document.getElementById('ie-input-share').value = rec.share_pct ?? 0;
+            document.getElementById('ie-input-dimension').value = rec.dept_dimension || '';
+            document.getElementById('ie-input-notes').value = rec.notes || '';
+            document.getElementById('ie-form-cancel-btn')?.classList.remove('d-none');
+            const heading = document.getElementById('ie-form-heading');
+            if (heading) heading.innerHTML = `<i class="fa-solid fa-pen-to-square me-2"></i>Editing Record #${Number(rec.id)} (${ieEsc(rec.department)} &bull; ${ieEsc(rec.trade_type)})`;
+            syncIEFormLabels();
+            openIEAddModal();
+        }
+
+        async function deleteIERecord(id) {
+            if (!confirm('Delete this Import/Export record?')) return;
+            if (window.ieState.backendConnected) {
+                try {
+                    const res = await fetch(`${ieApiBase()}/api/import-export/${Number(id)}`, {
+                        method: 'DELETE',
+                        credentials: 'include',
+                    });
+                    if (!res.ok) throw new Error('Delete failed');
+                    await window.reloadImportExportModule();
+                    return;
+                } catch (err) {
+                    alert(err.message);
+                    return;
+                }
+            }
+            window.ieState.records = (window.ieState.records || []).filter(r => Number(r.id) !== Number(id));
+            saveIELocalFallback(window.ieState.records);
+            renderImportExportModule();
+        }
+
+        function parseCsvLine(line) {
+            const out = [];
+            let cur = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') {
+                    if (inQuotes && line[i + 1] === '"') {
+                        cur += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (ch === ',' && !inQuotes) {
+                    out.push(cur.trim());
+                    cur = '';
+                } else {
+                    cur += ch;
+                }
+            }
+            out.push(cur.trim());
+            return out;
+        }
+
+        async function handleIEBulkUpload() {
+            const fileEl = document.getElementById('ie-upload-file');
+            const msgEl = document.getElementById('ie-upload-msg');
+            const dept = document.getElementById('ie-upload-dept')?.value || 'EIDB';
+            const flow = document.getElementById('ie-upload-flow')?.value || 'Import';
+            const file = fileEl?.files?.[0];
+            if (!file) {
+                if (msgEl) msgEl.innerHTML = '<span class="text-danger fw-semibold">Please choose a CSV or Excel (.xlsx) file first.</span>';
+                return;
+            }
+
+            if (window.ieState.backendConnected) {
+                try {
+                    const fd = new FormData();
+                    fd.append('file', file);
+                    fd.append('department', dept);
+                    fd.append('trade_type', flow);
+                    const res = await fetch(ieApiBase() + '/api/import-export/upload', {
+                        method: 'POST',
+                        credentials: 'include',
+                        body: fd,
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Upload failed.');
+                    fileEl.value = '';
+                    await window.reloadImportExportModule();
+                    if (msgEl) msgEl.innerHTML = `<span class="text-success fw-semibold">Imported ${Number(data.inserted || 0)} record(s) (${Number(data.failed_count || 0)} skipped).</span>`;
+                    return;
+                } catch (err) {
+                    if (msgEl) msgEl.innerHTML = `<span class="text-danger fw-semibold">${ieEsc(err.message)}</span>`;
+                    return;
+                }
+            }
+
+            if (!file.name.toLowerCase().endsWith('.csv')) {
+                if (msgEl) msgEl.innerHTML = '<span class="text-warning fw-semibold">Excel (.xlsx) upload requires the backend API server. In offline mode, please upload a .csv file.</span>';
+                return;
+            }
+
+            const text = await file.text();
+            const lines = text.split(/\r?\n/).filter(l => l.trim());
+            if (lines.length < 2) {
+                if (msgEl) msgEl.innerHTML = '<span class="text-danger fw-semibold">CSV file has no data rows.</span>';
+                return;
+            }
+            const headers = parseCsvLine(lines[0]).map(h => h.toLowerCase().replace(/\s+/g, '_'));
+            const recs = window.ieState.records.length ? window.ieState.records : loadIELocalFallback();
+            let nextId = recs.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
+            let added = 0;
+
+            for (let i = 1; i < lines.length; i++) {
+                const cols = parseCsvLine(lines[i]);
+                const rowObj = {};
+                headers.forEach((h, idx) => { rowObj[h] = cols[idx] || ''; });
+                const commodity = (rowObj.commodity || rowObj.product || '').trim();
+                const country = (rowObj.partner_country || rowObj.country || '').trim();
+                if (!commodity || !country) continue;
+                const dRaw = (rowObj.department || rowObj.dept || dept).toUpperCase();
+                const fRaw = (rowObj.trade_type || rowObj.flow || flow).toLowerCase() === 'export' ? 'Export' : 'Import';
+                const usd = parseFloat(rowObj.value_usd_mn || rowObj.usd_mn || 0) || 0;
+                const inr = rowObj.value_inr_cr ? (parseFloat(rowObj.value_inr_cr) || 0) : Number((usd * 8.45).toFixed(2));
+                recs.unshift({
+                    id: nextId++,
+                    department: IE_DEPARTMENTS.includes(dRaw) ? dRaw : dept,
+                    trade_type: fRaw,
+                    hs_code: rowObj.hs_code || rowObj.hscode || '',
+                    commodity,
+                    partner_country: country,
+                    region: rowObj.region || 'Global',
+                    period: rowObj.period || 'FY 2025-26',
+                    value_usd_mn: usd,
+                    value_inr_cr: inr,
+                    quantity: rowObj.quantity || rowObj.qty || '',
+                    yoy_growth_pct: parseFloat(rowObj.yoy_growth_pct || rowObj.yoy || 0) || 0,
+                    share_pct: parseFloat(rowObj.share_pct || rowObj.share || 0) || 0,
+                    dept_dimension: rowObj.dept_dimension || rowObj.dimension || '',
+                    notes: rowObj.notes || '',
+                });
+                added++;
+            }
+            window.ieState.records = recs;
+            saveIELocalFallback(recs);
+            fileEl.value = '';
+            renderImportExportModule();
+            if (msgEl) msgEl.innerHTML = `<span class="text-success fw-semibold">Imported ${added} record(s) from CSV into local store.</span>`;
+        }
+
+        function downloadIESampleCsv() {
+            const dept = IE_DEPARTMENTS.includes(window.ieState.department) ? window.ieState.department : 'EIDB';
+            const csv = [
+                'department,trade_type,hs_code,commodity,partner_country,region,period,value_usd_mn,value_inr_cr,quantity,yoy_growth_pct,share_pct,dept_dimension,notes',
+                `${dept},Import,8541,Solar PV Cells & Modules,Vietnam,ASEAN,FY 2025-26,1840.5,15552.2,45M Units,19.4,7.2,Sample Import Entry,DGCI&S Reference`,
+                `${dept},Export,3004,Generic Pharmaceutical Formulations,United Kingdom,Europe (Non-EU),FY 2025-26,1320.0,11154.0,38K MT,14.8,6.5,Sample Export Entry,DGCI&S Reference`,
+            ].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Business_Matrix_${dept}_Import_Export_Template.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function getFilteredIERecords() {
+            if (window.ieState.backendConnected) {
+                return window.ieState.deptItems || [];
+            }
+            const dept = window.ieState.department;
+            const flow = window.ieState.flow;
+            const hsQuery = normalizeHSCode(window.ieState.hsQuery || '');
+            const year = String(window.ieState.year || 'All').trim();
+            if (!dept || !hsQuery) return [];
+
+            return (window.ieState.records || []).filter(r => {
+                if (String(r.department).toUpperCase() !== dept) return false;
+                if (String(r.trade_type).toLowerCase() !== flow.toLowerCase()) return false;
+                const recHs = normalizeHSCode(r.hs_code || '');
+                if (!recHs.startsWith(hsQuery)) return false;
+                if (year && year !== 'All') {
+                    const p = String(r.period || r.financial_year || '').toLowerCase();
+                    if (!p.includes(year.toLowerCase())) return false;
+                }
+                return true;
+            });
+        }
+
+        function exportIECsv() {
+            if (window.ieState.backendConnected) {
+                const qs = new URLSearchParams({
+                    flow: window.ieState.flow || 'Import',
+                    department: window.ieState.department || 'All',
+                    hs_code: window.ieState.hsQuery || '',
+                    year: window.ieState.year || 'All',
+                });
+                window.open(ieApiBase() + '/api/trade/export?' + qs.toString(), '_blank');
+                return;
+            }
+            const rows = getFilteredIERecords();
+            const cols = ['department', 'hs_code', 'period', 'chapter_name', 'heading_name', 'international_subheading', 'classification_name', 'value_usd_mn', 'share_pct', 'yoy_growth_pct', 'quantity', 'quantity_unit', 'currency'];
+            const escCsv = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const lines = [cols.join(',')];
+            rows.forEach(r => lines.push(cols.map(c => escCsv(r[c])).join(',')));
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Business_Matrix_${window.ieState.department || 'Trade'}_${window.ieState.flow || 'All'}_HS_${window.ieState.hsQuery || 'All'}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function renderIETableRows(tbodyId, rows, valHdrId, flowType) {
+            const tbody = document.getElementById(tbodyId);
+            const valHdr = document.getElementById(valHdrId);
+            if (valHdr) {
+                valHdr.textContent = `${flowType === 'Export' ? 'Export' : 'Import'} Value (US $M)`;
+            }
+            if (!tbody) return;
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="13" class="text-center text-muted py-4">No ${ieEsc(flowType)} records found for this HS Code / Year.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = rows.map(r => {
+                const deptBadgeCls = r.department === 'EIDB'
+                    ? 'bg-info-subtle text-info'
+                    : (r.department === 'FTSPCC' ? 'bg-warning-subtle text-warning' : 'bg-success-subtle text-success');
+                const hsCode = r.hs_code || r.commodity_code || r.hs_code_2 || '-';
+                const yr = r.financial_year || r.period || '-';
+                const chapter = r.chapter_name || '-';
+                const heading = r.heading_name || r.commodity_name || '-';
+                const subheading = r.international_subheading || r.region || r.month_label || '-';
+                const classification = r.classification_name || r.commodity_name || r.country_name || '-';
+                const valUsdNum = r.value_usd_m != null ? Number(r.value_usd_m) : (r.value_usd_mn != null ? Number(r.value_usd_mn) : null);
+                const valUsdTxt = valUsdNum != null && Number.isFinite(valUsdNum)
+                    ? valUsdNum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+                    : '-';
+                const shareNum = r.share_pct != null ? Number(r.share_pct) : null;
+                const shareTxt = shareNum != null && Number.isFinite(shareNum) ? shareNum.toFixed(4) + '%' : '-';
+                const yoyNum = r.yoy_growth_pct != null ? Number(r.yoy_growth_pct) : null;
+                const yoyCls = yoyNum == null ? 'text-muted' : (yoyNum >= 0 ? 'text-success' : 'text-danger');
+                const yoyTxt = yoyNum != null && Number.isFinite(yoyNum) ? `${yoyNum > 0 ? '+' : ''}${yoyNum.toFixed(2)}%` : '-';
+                const qtyVal = r.trade_quantity != null ? Number(r.trade_quantity).toLocaleString('en-US', { maximumFractionDigits: 2 }) : (r.quantity || '-');
+                const qtyUnit = r.quantity_unit || '-';
+                const currency = r.currency || 'US $ Million';
+                return `<tr>
+                    <td><span class="badge ${deptBadgeCls} fw-bold">${ieEsc(r.department)}</span></td>
+                    <td><code>${ieEsc(hsCode)}</code></td>
+                    <td class="text-nowrap">${ieEsc(yr)}</td>
+                    <td>${ieEsc(chapter)}</td>
+                    <td>${ieEsc(heading)}</td>
+                    <td>${ieEsc(subheading)}</td>
+                    <td class="fw-semibold text-main">${ieEsc(classification)}</td>
+                    <td class="text-end fw-bold">${ieEsc(valUsdTxt)}</td>
+                    <td class="text-end">${ieEsc(shareTxt)}</td>
+                    <td class="text-end fw-semibold ${yoyCls}">${ieEsc(yoyTxt)}</td>
+                    <td class="text-end">${ieEsc(qtyVal)}</td>
+                    <td>${ieEsc(qtyUnit)}</td>
+                    <td class="text-nowrap small text-muted">${ieEsc(currency)}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        async function selectIESidebarMode(mode) {
+            const norm = (mode === 'IMPORT' || mode === 'EXPORT') ? mode : 'DEPT';
+            window.ieState.sidebarMode = norm;
+            window.ieState.directOffset = 0;
+            document.querySelectorAll('#dashboard-nav-import-export .nav-link').forEach(link => {
+                link.classList.toggle('active', (link.getAttribute('data-ie-side') || 'DEPT') === norm);
+            });
+            if ((norm === 'IMPORT' || norm === 'EXPORT') && window.ieState.backendConnected) {
+                await runDirectFlowLiveQuery();
+            } else {
+                renderImportExportModule();
+            }
+        }
+
+        function populateIEDirectYearDropdown(allRecords, flowType) {
+            if (window.ieState.backendConnected && window.ieState.directYears.length) {
+                window.ieState.directYear = populateIEYearDropdownFromList('ie-direct-year-select', window.ieState.directYears, window.ieState.directYear);
+                return;
+            }
+            const scoped = allRecords.filter(r => String(r.trade_type).toLowerCase() === flowType.toLowerCase());
+            const periods = Array.from(new Set(scoped.map(r => String(r.period || r.financial_year || '').trim()).filter(Boolean))).sort().reverse();
+            window.ieState.directYear = populateIEYearDropdownFromList('ie-direct-year-select', periods, window.ieState.directYear);
+        }
+
+        function onDirectHSInput(inputEl) {
+            const raw = String(inputEl?.value || '');
+            const cleaned = raw.replace(/[^A-Za-z0-9. ]/g, '');
+            const msgEl = document.getElementById('ie-direct-validation-msg');
+            if (cleaned !== raw) {
+                inputEl.value = cleaned;
+                if (msgEl) msgEl.textContent = 'Enter a valid HS / Commodity code (e.g. 01, 0101, 2709, A1).';
+            } else if (msgEl) {
+                msgEl.textContent = '';
+            }
+            window.ieState.directHsQuery = normalizeHSCode(inputEl.value);
+            if (!window.ieState.backendConnected) {
+                renderImportExportModule();
+            } else if (!window.ieState.directHsQuery) {
+                window.ieState.directOffset = 0;
+                runDirectFlowLiveQuery();
+            }
+        }
+
+        async function runDirectFlowLiveQuery() {
+            const flowType = window.ieState.sidebarMode === 'EXPORT' ? 'Export' : 'Import';
+            const msgEl = document.getElementById('ie-direct-validation-msg');
+            if (window.ieState.backendConnected) {
+                try {
+                    const data = await fetchLiveTradeRecords({
+                        flow: flowType,
+                        department: 'All',
+                        hsCode: window.ieState.directHsQuery,
+                        year: window.ieState.directYear,
+                        limit: window.ieState.directLimit,
+                        offset: window.ieState.directOffset,
+                    });
+                    window.ieState.directItems = data.items || [];
+                    window.ieState.directTotal = Number(data.total || 0);
+                    window.ieState.directTotalUsd = Number(data.total_value_usd_m || 0);
+                    if (Array.isArray(data.years)) window.ieState.directYears = data.years;
+                } catch (err) {
+                    if (msgEl) msgEl.textContent = err.message;
+                }
+            }
+            renderImportExportModule();
+        }
+
+        async function searchDirectFlowHS() {
+            const inputEl = document.getElementById('ie-direct-hs-input');
+            const norm = normalizeHSCode(inputEl?.value || '');
+            const msgEl = document.getElementById('ie-direct-validation-msg');
+            if (inputEl && inputEl.value.trim() && !norm) {
+                if (msgEl) msgEl.textContent = 'Please enter a valid HS Code (e.g. 01, 0101, 2709).';
+                return;
+            }
+            if (msgEl) msgEl.textContent = '';
+            window.ieState.directHsQuery = norm;
+            window.ieState.directOffset = 0;
+            await runDirectFlowLiveQuery();
+        }
+
+        async function onDirectYearChange() {
+            const sel = document.getElementById('ie-direct-year-select');
+            window.ieState.directYear = sel ? (sel.value || 'All') : 'All';
+            window.ieState.directOffset = 0;
+            await runDirectFlowLiveQuery();
+        }
+
+        async function changeIEDirectPage(delta) {
+            const nextOffset = Math.max(0, window.ieState.directOffset + delta * window.ieState.directLimit);
+            if (nextOffset >= window.ieState.directTotal && delta > 0) return;
+            window.ieState.directOffset = nextOffset;
+            await runDirectFlowLiveQuery();
+        }
+
+        async function clearDirectHSSearch() {
+            const inputEl = document.getElementById('ie-direct-hs-input');
+            const yrSel = document.getElementById('ie-direct-year-select');
+            const msgEl = document.getElementById('ie-direct-validation-msg');
+            if (inputEl) inputEl.value = '';
+            if (yrSel) yrSel.value = 'All';
+            if (msgEl) msgEl.textContent = '';
+            window.ieState.directHsQuery = '';
+            window.ieState.directYear = 'All';
+            window.ieState.directOffset = 0;
+            await runDirectFlowLiveQuery();
+        }
+
+        function getDirectFlowRecords() {
+            if (window.ieState.backendConnected) {
+                return window.ieState.directItems || [];
+            }
+            const flowType = window.ieState.sidebarMode === 'EXPORT' ? 'Export' : 'Import';
+            const hsQuery = normalizeHSCode(window.ieState.directHsQuery || '');
+            const year = String(window.ieState.directYear || 'All').trim();
+            return (window.ieState.records || []).filter(r => {
+                if (String(r.trade_type).toLowerCase() !== flowType.toLowerCase()) return false;
+                if (hsQuery) {
+                    const recHs = normalizeHSCode(r.hs_code || '');
+                    if (!recHs.startsWith(hsQuery)) return false;
+                }
+                if (year && year !== 'All') {
+                    const p = String(r.period || r.financial_year || '').toLowerCase();
+                    if (!p.includes(year.toLowerCase())) return false;
+                }
+                return true;
+            });
+        }
+
+        function exportDirectIECsv() {
+            const flowType = window.ieState.sidebarMode === 'EXPORT' ? 'Export' : 'Import';
+            if (window.ieState.backendConnected) {
+                const qs = new URLSearchParams({
+                    flow: flowType,
+                    department: 'All',
+                    hs_code: window.ieState.directHsQuery || '',
+                    year: window.ieState.directYear || 'All',
+                });
+                window.open(ieApiBase() + '/api/trade/export?' + qs.toString(), '_blank');
+                return;
+            }
+            const rows = getDirectFlowRecords();
+            const cols = ['department', 'hs_code', 'period', 'chapter_name', 'heading_name', 'international_subheading', 'classification_name', 'value_usd_mn', 'share_pct', 'yoy_growth_pct', 'quantity', 'quantity_unit', 'currency'];
+            const escCsv = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const lines = [cols.join(',')];
+            rows.forEach(r => lines.push(cols.map(c => escCsv(r[c])).join(',')));
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Business_Matrix_All_${flowType}_HS_${window.ieState.directHsQuery || 'All'}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function renderDirectFlowHSInfo(hsQuery, matchingRows, flowType, totalCountOverride, totalUsdOverride) {
+            const card = document.getElementById('ie-direct-hs-info-card');
+            const body = document.getElementById('ie-direct-hs-info-body');
+            if (!card || !body) return;
+            const q = normalizeHSCode(hsQuery);
+            if (!q) {
+                card.classList.add('d-none');
+                return;
+            }
+            card.classList.remove('d-none');
+            const info = lookupHSInfo(q);
+            const totalRows = totalCountOverride != null ? totalCountOverride : matchingRows.length;
+            const totalUsd = totalUsdOverride != null
+                ? totalUsdOverride
+                : matchingRows.reduce((a, r) => a + Number(r.value_usd_m ?? r.value_usd_mn ?? 0), 0);
+            const firstRow = matchingRows[0] || {};
+            const year = window.ieState.directYear || 'All';
+            const flowCls = flowType === 'Export' ? 'text-success' : 'text-primary';
+            body.innerHTML = `
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="badge bg-primary px-3 py-1">HS ${ieEsc(info.code)}</span>
+                            <span class="badge ${flowType === 'Export' ? 'ie-flow-pill-export' : 'ie-flow-pill-import'} px-2 py-1">${ieEsc(flowType)}</span>
+                            <span class="badge bg-secondary-subtle text-secondary px-2 py-1">Year: ${ieEsc(year === 'All' ? 'All Years' : year)}</span>
+                        </div>
+                        <h6 class="fw-bold mb-1 text-main">${ieEsc(firstRow.chapter_name || info.chapterTitle)}</h6>
+                        <div class="small text-muted">${ieEsc(firstRow.heading_name || info.headingDesc)}</div>
+                    </div>
+                    <div class="d-flex gap-3">
+                        <div class="p-2 rounded-3" style="background: var(--bg-subtle-box); border: 1px solid var(--border-color);">
+                            <div class="kpi-title mb-0">${ieEsc(flowType)} Total (US $M)</div>
+                            <div class="fs-5 fw-bold ${flowCls}">$${Number(totalUsd || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}M</div>
+                            <div class="small text-muted">${Number(totalRows).toLocaleString()} matching records</div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        function updateIEPager(infoId, prevId, nextId, offset, limit, total, shownCount) {
+            const infoEl = document.getElementById(infoId);
+            const prevBtn = document.getElementById(prevId);
+            const nextBtn = document.getElementById(nextId);
+            if (infoEl) {
+                infoEl.textContent = total > 0
+                    ? `Showing ${offset + 1}–${offset + shownCount} of ${Number(total).toLocaleString()} records`
+                    : 'Showing 0 records';
+            }
+            if (prevBtn) prevBtn.disabled = offset <= 0;
+            if (nextBtn) nextBtn.disabled = (offset + shownCount) >= total;
+        }
+
+        function renderImportExportModule() {
+            if (!window.ieState.records.length && !window.ieState.backendConnected) {
+                window.ieState.records = loadIELocalFallback();
+                updateIEStorageBadge(false);
+            }
+
+            const mode = window.ieState.sidebarMode || 'DEPT';
+            const isDirect = mode === 'IMPORT' || mode === 'EXPORT';
+
+            document.getElementById('ie-step1-dept-card')?.classList.toggle('d-none', isDirect);
+            document.getElementById('ie-dept-action-card')?.classList.toggle('d-none', isDirect || !window.ieState.department);
+            document.getElementById('ie-direct-flow-panel')?.classList.toggle('d-none', !isDirect);
+
+            const resultsArea = document.getElementById('ie-search-results-area');
+            const exportHeaderBtn = document.getElementById('ie-btn-export-results');
+
+            if (isDirect) {
+                if (resultsArea) resultsArea.classList.add('d-none');
+                if (exportHeaderBtn) exportHeaderBtn.classList.add('d-none');
+
+                const flowType = mode === 'EXPORT' ? 'Export' : 'Import';
+                populateIEDirectYearDropdown(window.ieState.records || [], flowType);
+                const rows = getDirectFlowRecords();
+                const totalCnt = window.ieState.backendConnected ? window.ieState.directTotal : rows.length;
+                const totalUsd = window.ieState.backendConnected ? window.ieState.directTotalUsd : null;
+
+                renderDirectFlowHSInfo(window.ieState.directHsQuery, rows, flowType, totalCnt, totalUsd);
+
+                const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+                const badge = document.getElementById('ie-direct-flow-badge');
+                if (badge) {
+                    badge.textContent = `${flowType.toUpperCase()} DATA`;
+                    badge.className = `badge ${flowType === 'Export' ? 'bg-success' : 'bg-primary'} mb-1`;
+                }
+                setTxt('ie-direct-flow-title', `All ${flowType} Data • Search by HS Code & Year`);
+                setTxt('ie-direct-table-title', window.ieState.directHsQuery ? `All ${flowType} Data • HS ${window.ieState.directHsQuery}` : `All ${flowType} Data (EIDB, FTSPCC, FTPA)`);
+                setTxt('ie-direct-table-sub', `Year: ${window.ieState.directYear === 'All' ? 'All Years' : window.ieState.directYear} • ${Number(totalCnt).toLocaleString()} record(s)`);
+                renderIETableRows('ie-direct-tbody', rows, 'ie-direct-val-hdr', flowType);
+                updateIEPager('ie-direct-page-info', 'ie-direct-prev-btn', 'ie-direct-next-btn', window.ieState.directOffset, window.ieState.directLimit, totalCnt, rows.length);
+                return;
+            }
+
+            populateIEYearDropdown(window.ieState.records || []);
+            const showResults = Boolean(window.ieState.department && window.ieState.flow && window.ieState.hasSearched && window.ieState.hsQuery);
+
+            if (resultsArea) resultsArea.classList.toggle('d-none', !showResults);
+            if (exportHeaderBtn) exportHeaderBtn.classList.toggle('d-none', !showResults);
+
+            if (!showResults) return;
+
+            const matching = getFilteredIERecords();
+            const totalCnt = window.ieState.backendConnected ? window.ieState.deptTotal : matching.length;
+            const totalUsd = window.ieState.backendConnected ? window.ieState.deptTotalUsd : null;
+            renderHSCodeInfo(window.ieState.hsQuery, matching, totalCnt, totalUsd);
+
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            setTxt('ie-results-table-title', `${window.ieState.department} • ${window.ieState.flow} • HS ${window.ieState.hsQuery}`);
+            setTxt('ie-results-table-sub', `Year: ${window.ieState.year === 'All' ? 'All Years' : window.ieState.year} • ${Number(totalCnt).toLocaleString()} record(s)`);
+
+            renderIETableRows('ie-results-tbody', matching, 'ie-results-val-hdr', window.ieState.flow);
+            updateIEPager('ie-results-page-info', 'ie-results-prev-btn', 'ie-results-next-btn', window.ieState.deptOffset, window.ieState.deptLimit, totalCnt, matching.length);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            window.reloadImportExportModule();
+        });
 
     </script>
 </body>
