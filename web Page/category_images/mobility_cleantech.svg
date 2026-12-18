@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#061626"/>
+      <stop offset="55%" stop-color="#0b2a42"/>
+      <stop offset="100%" stop-color="#0f3a54"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#061626" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Electric Urban Mobility & Green Battery -->
+        <rect x="130" y="114" width="144" height="154" rx="18" fill="#0f172a" stroke="#2dd4bf" stroke-width="3"/>
+        <rect x="180" y="96" width="44" height="18" rx="6" fill="#2dd4bf"/>
+        <rect x="150" y="148" width="104" height="96" rx="10" fill="url(#em)" opacity="0.82"/>
+        <path d="M208 164 L184 200 L204 200 L194 232 L226 192 L206 192 Z" fill="#fef3c7"/>
+        <!-- Sleek Mobility Arc -->
+        <circle cx="382" cy="238" r="34" fill="none" stroke="#38bdf8" stroke-width="7"/>
+        <circle cx="516" cy="238" r="34" fill="none" stroke="#38bdf8" stroke-width="7"/>
+        <path d="M382 238 L428 162 L492 162 L516 238" fill="none" stroke="#e2e8f0" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

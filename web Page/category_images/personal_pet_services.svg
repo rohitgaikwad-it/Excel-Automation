@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#081529"/>
+      <stop offset="55%" stop-color="#0f2847"/>
+      <stop offset="100%" stop-color="#14375c"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#081529" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Personal Care Mirror & Pet Paw Emblem -->
+        <circle cx="220" cy="175" r="78" fill="#0f172a" stroke="url(#vio)" stroke-width="3"/>
+        <path d="M188 188 C188 148 252 148 252 188" fill="none" stroke="#f5d0fe" stroke-width="5"/>
+        <circle cx="220" cy="138" r="24" fill="url(#vio)"/>
+        <g transform="translate(385,126)" fill="url(#em)">
+          <ellipse cx="32" cy="28" rx="12" ry="17"/><ellipse cx="64" cy="16" rx="12" ry="17"/>
+          <ellipse cx="96" cy="28" rx="12" ry="17"/><path d="M34 86 C34 54 94 54 94 86 C94 108 34 108 34 86 Z"/>
+        </g>
+</svg>

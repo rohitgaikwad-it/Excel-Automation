@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#120e1e"/>
+      <stop offset="55%" stop-color="#1e1b38"/>
+      <stop offset="100%" stop-color="#2d2542"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#120e1e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Architectural Glass Facade Panels -->
+        <polygon points="360,48 530,72 530,275 360,295" fill="url(#cyan)" fill-opacity="0.32" stroke="#7dd3fc" stroke-width="2"/>
+        <line x1="415" y1="56" x2="415" y2="288" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1.5"/>
+        <line x1="472" y1="64" x2="472" y2="282" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1.5"/>
+        <line x1="360" y1="132" x2="530" y2="148" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1.5"/>
+        <line x1="360" y1="210" x2="530" y2="216" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1.5"/>
+        <!-- Stacked Bricks & Ceramic Tiles -->
+        <g transform="translate(88,150)">
+          <rect x="0" y="88" width="110" height="44" rx="5" fill="#c2410c" stroke="#fdba74" stroke-opacity="0.4"/>
+          <rect x="118" y="88" width="110" height="44" rx="5" fill="#ea580c" stroke="#fdba74" stroke-opacity="0.4"/>
+          <rect x="55" y="40" width="110" height="44" rx="5" fill="#d97706" stroke="#fde68a" stroke-opacity="0.45"/>
+          <rect x="173" y="40" width="110" height="44" rx="5" fill="#b45309" stroke="#fde68a" stroke-opacity="0.45"/>
+          <rect x="112" y="-8" width="110" height="44" rx="5" fill="url(#gold)"/>
+        </g>
+        <!-- Hex Nut Hardware -->
+        <g transform="translate(545,235)" fill="#cbd5e1" stroke="#38bdf8" stroke-width="2">
+          <polygon points="0,-36 31,-18 31,18 0,36 -31,18 -31,-18"/>
+          <circle cx="0" cy="0" r="14" fill="#120e1e"/>
+        </g>
+</svg>

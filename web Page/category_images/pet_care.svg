@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#071326"/>
+      <stop offset="55%" stop-color="#0d253f"/>
+      <stop offset="100%" stop-color="#11364c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="48%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#071326" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="paw" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#glow)"/>
+  <circle cx="320" cy="180" r="120" fill="#0f2942" stroke="#2dd4bf" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="320" cy="180" r="142" fill="none" stroke="#38bdf8" stroke-opacity="0.2" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <!-- Stylized Paw Print -->
+  <g fill="url(#paw)">
+    <ellipse cx="268" cy="142" rx="18" ry="24" transform="rotate(-16 268 142)"/>
+    <ellipse cx="304" cy="122" rx="16" ry="23" transform="rotate(-5 304 122)"/>
+    <ellipse cx="342" cy="124" rx="16" ry="23" transform="rotate(8 342 124)"/>
+    <ellipse cx="374" cy="146" rx="18" ry="24" transform="rotate(20 374 146)"/>
+    <path d="M276 208 C276 176 300 164 320 164 C340 164 364 176 364 208 C364 234 342 246 320 242 C298 246 276 234 276 208 Z"/>
+  </g>
+  <!-- Veterinary Heart Pulse -->
+  <path d="M303 206 L312 206 L317 192 L324 218 L330 202 L337 206" fill="none" stroke="#071326" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Side Sparkles -->
+  <circle cx="155" cy="124" r="6" fill="#fbbf24" opacity="0.8"/>
+  <circle cx="485" cy="112" r="5" fill="#2dd4bf" opacity="0.85"/>
+  <circle cx="472" cy="242" r="7" fill="#38bdf8" opacity="0.7"/>
+</svg>

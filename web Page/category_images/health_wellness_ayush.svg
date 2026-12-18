@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#081a24"/>
+      <stop offset="55%" stop-color="#0f2e38"/>
+      <stop offset="100%" stop-color="#134243"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#081a24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Ayush Mortar, Herbal Leaves & Lotus Balance -->
+        <g transform="translate(185,96)">
+          <path d="M40 108 L220 108 C216 172 178 202 130 202 C82 202 44 172 40 108 Z" fill="#1e293b" stroke="#34d399" stroke-width="2.5"/>
+          <rect x="165" y="28" width="24" height="92" rx="12" transform="rotate(28 165 28)" fill="url(#gold)"/>
+          <path d="M88 106 C65 65 92 34 128 38 C132 76 116 102 88 106 Z" fill="url(#em)"/>
+          <path d="M126 106 C144 60 176 48 198 62 C185 95 160 108 126 106 Z" fill="#4ade80"/>
+        </g>
+</svg>

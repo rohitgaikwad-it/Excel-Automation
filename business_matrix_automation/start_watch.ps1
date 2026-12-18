@@ -1,2 +1,3 @@
 Set-Location $PSScriptRoot
-python app.py --watch
+$pythonExe = if (Test-Path (Join-Path $PSScriptRoot "venv\Scripts\python.exe")) { Join-Path $PSScriptRoot "venv\Scripts\python.exe" } else { "python" }
+& $pythonExe app.py --watch

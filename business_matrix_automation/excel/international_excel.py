@@ -9,7 +9,7 @@ import shutil
 import threading
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import openpyxl
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -209,6 +209,8 @@ class InternationalExcelExporter:
         sort_by: str = "id",
         sort_dir: str = "desc",
         limit: int = 250000,
+        allowed_categories: Optional[List[str]] = None,
+        allowed_pairs: Optional[List[Tuple[str, str]]] = None,
     ) -> bytes:
         """Stream all matching filtered international rows into a 25-column .xlsx workbook."""
         res = self.db_manager.query_international_ideas_paginated(
@@ -231,6 +233,8 @@ class InternationalExcelExporter:
             sort_dir=sort_dir,
             limit=limit,
             offset=0,
+            allowed_categories=allowed_categories,
+            allowed_pairs=allowed_pairs,
         )
         wb = openpyxl.Workbook(write_only=True)
         ws = wb.create_sheet(title="Outside India Business Ideas")

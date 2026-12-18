@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#160c14"/>
+      <stop offset="55%" stop-color="#2a141c"/>
+      <stop offset="100%" stop-color="#3b1b1e"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#160c14" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Molten Metal Crucible & Glowing Ingots -->
+        <g transform="translate(155,70)">
+          <path d="M30 24 L150 24 L132 132 L48 132 Z" fill="#334155" stroke="#94a3b8" stroke-width="2.5"/>
+          <path d="M136 92 C164 102 166 135 166 205" fill="none" stroke="url(#gold)" stroke-width="14" stroke-linecap="round"/>
+          <rect x="120" y="198" width="160" height="44" rx="8" fill="#f97316" stroke="#fde68a" stroke-width="2"/>
+        </g>
+        <g transform="translate(415,172)">
+          <polygon points="20,0 110,0 130,44 0,44" fill="url(#gold)"/>
+          <polygon points="40,-48 130,-48 150,-4 20,-4" fill="#fb923c"/>
+        </g>
+</svg>

@@ -226,6 +226,8 @@ class IndianExcelUploadService:
         sort_by: str = "id",
         sort_dir: str = "desc",
         limit: int = 250000,
+        allowed_categories: Optional[List[str]] = None,
+        allowed_pairs: Optional[List[Tuple[str, str]]] = None,
     ) -> bytes:
         res = self.repo.query_india_ideas_filtered(
             search=search,
@@ -248,6 +250,8 @@ class IndianExcelUploadService:
             sort_dir=sort_dir,
             limit=limit,
             offset=0,
+            allowed_categories=allowed_categories,
+            allowed_pairs=allowed_pairs,
         )
         wb = openpyxl.Workbook(write_only=True)
         ws = wb.create_sheet(title="Indian Business Ideas")

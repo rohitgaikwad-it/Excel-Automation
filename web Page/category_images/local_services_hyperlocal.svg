@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a152e"/>
+      <stop offset="55%" stop-color="#172554"/>
+      <stop offset="100%" stop-color="#272759"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0a152e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Map Pin & Local Storefront -->
+        <g transform="translate(148,118)">
+          <rect x="16" y="42" width="164" height="120" rx="10" fill="#0f172a" stroke="#a855f7" stroke-width="2"/>
+          <path d="M8 42 L188 42 L176 12 L20 12 Z" fill="url(#vio)"/>
+          <rect x="44" y="88" width="48" height="44" rx="6" fill="#38bdf8" opacity="0.7"/>
+          <rect x="114" y="88" width="42" height="74" rx="4" fill="#fbbf24"/>
+        </g>
+        <g transform="translate(428,78)">
+          <path d="M56 12 C25 12 0 37 0 68 C0 112 56 176 56 176 C56 176 112 112 112 68 C112 37 87 12 56 12 Z" fill="url(#cyan)" stroke="#bae6fd" stroke-width="2"/>
+          <circle cx="56" cy="68" r="22" fill="#0a152e"/>
+        </g>
+</svg>

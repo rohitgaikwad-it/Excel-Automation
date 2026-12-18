@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#06171d"/>
+      <stop offset="55%" stop-color="#0c2e33"/>
+      <stop offset="100%" stop-color="#103f3e"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#06171d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Glowing Circular Economy Loop & Eco Sprout -->
+        <circle cx="320" cy="180" r="108" fill="none" stroke="url(#em)" stroke-width="18" stroke-dasharray="165 45" stroke-linecap="round"/>
+        <polygon points="320,44 352,72 316,96" fill="#6ee7b7"/>
+        <polygon points="434,238 400,264 388,224" fill="#34d399"/>
+        <polygon points="206,238 242,218 238,262" fill="#10b981"/>
+        <path d="M320 228 L320 156" stroke="#a7f3d0" stroke-width="5" stroke-linecap="round"/>
+        <path d="M320 176 C285 170 278 140 302 130 C320 138 320 160 320 176 Z" fill="#4ade80"/>
+        <path d="M320 166 C355 160 362 130 338 120 C320 128 320 150 320 166 Z" fill="#34d399"/>
+</svg>

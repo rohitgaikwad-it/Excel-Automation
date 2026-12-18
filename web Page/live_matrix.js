@@ -30,6 +30,21 @@
         indiaSubcategories: [],
         indiaSubcategoryCache: {},
         lastKnownIndiaCount: null,
+        ovPage: 1,
+        ovPageSize: 5,
+        ovTotal: 0,
+        ovSearch: '',
+        ovAi: 'All',
+        ovRobots: 'All',
+        ovItems: [],
+        ovAllCategories: [],
+        ovAllSubcategories: [],
+        indiaActiveCategory: null,
+        indiaActiveSubcats: [],
+        ovFilterTimer: null,
+        ovLatestIdeas: [],
+        ovLatestIdx: 0,
+        ovTradeStats: null,
         outPage: 1,
         outPageSize: 25,
         outTotal: 0,
@@ -43,6 +58,11 @@
         outSubcategories: [],
         outSubcategoryCache: {},
         lastKnownOutCount: null,
+        outAllCategories: [],
+        outActiveCategory: null,
+        outActiveSubcats: [],
+        outLatestIdeas: [],
+        outLatestIdx: 0,
         automationPromise: null,
         lastDbStatusAt: 0,
         lastDbStatus: null,
@@ -55,6 +75,7 @@
         excelLimit: 25,
         excelTotal: 0,
         excelPollTimer: null,
+        skipNextPageShow: null,
     };
 
     function getUserSubscriptionLimits() {
@@ -68,12 +89,55 @@
         const allowedSection = isStandardUser
             ? (String(sub?.allowed_section || 'all').trim().toLowerCase() || 'all')
             : (user && user.role === 'admin' ? (String(user.assigned_scope || 'all').trim().toLowerCase() || 'all') : 'all');
-        return { isStandardUser, subStatus, isSubscriptionActive, maxIdeas, allowedScale, allowedSection };
+        const allowedCategories = isStandardUser && Array.isArray(sub?.allowed_categories) ? sub.allowed_categories : [];
+        const allowedSubcategories = isStandardUser && Array.isArray(sub?.allowed_subcategories) ? sub.allowed_subcategories : [];
+        return { isStandardUser, subStatus, isSubscriptionActive, maxIdeas, allowedScale, allowedSection, allowedCategories, allowedSubcategories };
+    }
+
+    function showSubscriptionLockModal(lockedType = 'access', itemName = '', customMessage = '') {
+        const modalEl = document.getElementById('bmSubscriptionLockModal');
+        const titleEl = document.getElementById('bm-lock-modal-title');
+        const bodyEl = document.getElementById('bm-lock-modal-body');
+        const lim = getUserSubscriptionLimits();
+        const typeLabel = lockedType === 'category'
+            ? 'Category'
+            : (lockedType === 'subcategory' ? 'Subcategory' : (lockedType === 'scale' ? 'Business Scale' : 'Content'));
+        const safeName = itemName ? `<strong>"${escHtml(itemName)}"</strong>` : `this ${typeLabel.toLowerCase()}`;
+        if (titleEl) {
+            titleEl.innerHTML = `<i class="fa-solid fa-lock me-2"></i>${escHtml(typeLabel)} Locked by Subscription`;
+        }
+        if (bodyEl) {
+            const subObj = window.AuthPortal && typeof window.AuthPortal.getSubscription === 'function'
+                ? window.AuthPortal.getSubscription()
+                : {};
+            const planName = escHtml(subObj?.plan_name || 'Current Plan');
+            const scaleTxt = lim.allowedScale && lim.allowedScale.toLowerCase() !== 'all' ? `${escHtml(lim.allowedScale)} Scale` : 'All Scales';
+            const subLimitTxt = lim.maxIdeas > 0
+                ? `${fmtNum(lim.maxIdeas)} Subcategories`
+                : (lim.allowedSubcategories.length ? `${fmtNum(lim.allowedSubcategories.length)} Subcategories` : 'Unlimited Subcategories');
+            const msgHtml = customMessage
+                ? `<p class="mb-3 fw-semibold text-warning-emphasis">${escHtml(customMessage)}</p>`
+                : `<p class="mb-3">Access to ${safeName} is not included in your current subscription plan.</p>`;
+            bodyEl.innerHTML = `${msgHtml}
+                <div class="p-3 rounded border bg-body-tertiary small">
+                    <div class="fw-bold mb-1"><i class="fa-solid fa-id-badge me-1 text-warning"></i>Active Subscription Summary</div>
+                    <div><strong>Plan:</strong> ${planName}</div>
+                    <div><strong>Allowed Scale:</strong> ${scaleTxt}</div>
+                    <div><strong>Subcategory Quota:</strong> ${subLimitTxt}</div>
+                    ${lim.allowedCategories.length ? `<div><strong>Assigned Categories:</strong> ${escHtml(lim.allowedCategories.join(', '))}</div>` : ''}
+                </div>
+                <p class="small text-muted mt-3 mb-0">Contact your Super Admin to unlock additional categories, subcategories, or business scales.</p>`;
+        }
+        if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        } else if (customMessage) {
+            alert(customMessage);
+        }
     }
 
     function applySubscriptionScaleLocks() {
         const { isStandardUser, allowedScale } = getUserSubscriptionLimits();
-        ['explorer-filter-scale', 'out-explorer-filter-scale', 'subsec-ind-scale', 'subsec-out-scale'].forEach(id => {
+        ['explorer-filter-scale', 'ov-filter-scale', 'out-explorer-filter-scale', 'subsec-ind-scale', 'subsec-out-scale'].forEach(id => {
             const sel = document.getElementById(id);
             if (!sel) return;
             if (isStandardUser && allowedScale.toLowerCase() !== 'all') {
@@ -160,6 +224,20 @@
                 throw new Error(`HTTP 401 on ${path}`);
             }
             if (!res.ok) {
+                if (res.status === 403) {
+                    const errPayload = await res.json().catch(() => ({}));
+                    if (errPayload && errPayload.subscription_locked) {
+                        showSubscriptionLockModal(
+                            errPayload.locked_type || 'access',
+                            errPayload.locked_name || '',
+                            errPayload.error || ''
+                        );
+                    }
+                    const err403 = new Error(errPayload?.error || `HTTP 403 on ${path}`);
+                    err403.status = 403;
+                    err403.payload = errPayload;
+                    throw err403;
+                }
                 throw new Error(`HTTP ${res.status} on ${path}`);
             }
             return await res.json();
@@ -351,15 +429,21 @@
         }
 
         function setCategories(rawCats) {
+            const lim = getUserSubscriptionLimits();
+            const cap = (lim.isStandardUser && lim.maxIdeas > 0) ? lim.maxIdeas : 0;
             const list = (rawCats || [])
-                .map(c => ({
-                    value: String(c.value ?? c.category ?? '').trim(),
-                    sector: String(c.sector ?? c.economic_sector ?? '').trim(),
-                    count: Number(c.count ?? c.total_ideas ?? c.international_ideas_count ?? c.total ?? 0),
-                }))
+                .map(c => {
+                    const rawCnt = Number(c.count ?? c.total_ideas ?? c.international_ideas_count ?? c.total ?? 0);
+                    return {
+                        value: String(c.value ?? c.category ?? '').trim(),
+                        sector: String(c.sector ?? c.economic_sector ?? '').trim(),
+                        count: cap > 0 ? Math.min(rawCnt, cap) : rawCnt,
+                    };
+                })
                 .filter(c => c.value);
             pickerState.items = list;
-            pickerState.totalIdeas = list.reduce((acc, c) => acc + c.count, 0);
+            const rawSum = list.reduce((acc, c) => acc + c.count, 0);
+            pickerState.totalIdeas = cap > 0 ? Math.min(rawSum, cap) : rawSum;
             const { hidden } = getEls();
             if (hidden && hidden.value !== 'All' && !list.some(c => c.value === hidden.value)) {
                 hidden.value = 'All';
@@ -565,12 +649,16 @@
             const selectedVal = (hidden?.value || 'All').trim() || 'All';
 
             if (status) {
+                const limStatus = getUserSubscriptionLimits();
+                const quotaNote = (limStatus.isStandardUser && limStatus.maxIdeas > 0)
+                    ? ` <span class="text-warning fw-semibold">(Subcategory Quota: ${fmtNum(limStatus.maxIdeas)})</span>`
+                    : '';
                 if (pickerState.loading && !pickerState.items.length) {
                     status.innerHTML = '<span>Loading subcategory ideas...</span>';
                 } else if (pickerState.legacyApi) {
                     status.innerHTML = `<span class="text-warning fw-semibold">Showing ${fmtNum(pickerState.items.length)} ideas — restart API server for all ${currentExpectedLabel || 'ideas'}</span>`;
                 } else {
-                    status.innerHTML = `<span>Showing <strong>${fmtNum(pickerState.items.length)}</strong> of <strong>${fmtNum(pickerState.total)}</strong> ideas</span>`;
+                    status.innerHTML = `<span>Showing <strong>${fmtNum(pickerState.items.length)}</strong> of <strong>${fmtNum(pickerState.total)}</strong> subcategories${quotaNote}</span>`;
                 }
             }
 
@@ -741,10 +829,16 @@
             const secVal = (sector?.value || 'All').trim() || 'All';
             const catVal = (category?.value || 'All').trim() || 'All';
             const qVal = (search?.value || '').trim();
+            const lim = getUserSubscriptionLimits();
+            const reqLimit = customLimit || pickerState.pageSize;
+            const effectiveReqLimit = (lim.isStandardUser && lim.maxIdeas > 0) ? Math.min(reqLimit, lim.maxIdeas) : reqLimit;
             if (secVal !== 'All') params.set('sector', secVal);
             if (catVal !== 'All') params.set('category', catVal);
             if (qVal) params.set('search', qVal);
-            params.set('limit', String(customLimit || pickerState.pageSize));
+            if (lim.isStandardUser && lim.allowedScale.toLowerCase() !== 'all') {
+                params.set('scale', lim.allowedScale);
+            }
+            params.set('limit', String(effectiveReqLimit));
             params.set('offset', String(pickerState.offset));
 
             const sep = currentEndpoint.includes('?') ? '&' : '?';
@@ -752,6 +846,7 @@
                 const res = await apiJson(`${currentEndpoint}${sep}${params.toString()}`, 30000);
                 if (reqId !== pickerState.reqSeq) return;
                 let rows = res.subcategories || [];
+                const ideaLimit = Number(res.idea_limit || (lim.isStandardUser ? lim.maxIdeas : 0) || 0);
                 pickerState.legacyApi = (res.total == null);
                 if (pickerState.legacyApi) {
                     if (secVal !== 'All') rows = rows.filter(r => String(r.economic_sector || '').trim() === secVal);
@@ -760,10 +855,14 @@
                         const ql = qVal.toLowerCase();
                         rows = rows.filter(r => String(r.subcategory || '').toLowerCase().includes(ql));
                     }
+                    if (ideaLimit > 0) rows = rows.slice(0, ideaLimit);
                     pickerState.total = rows.length;
                 } else {
-                    pickerState.total = Number(res.total);
-                    if (!append && secVal === 'All' && catVal === 'All' && !qVal && rows.length >= pickerState.total) {
+                    pickerState.total = ideaLimit > 0 ? Math.min(Number(res.total), ideaLimit) : Number(res.total);
+                    if (ideaLimit > 0) {
+                        // Do not cache truncated global rows across categories/sectors for quota-limited users
+                        pickerState.allItems = null;
+                    } else if (!append && secVal === 'All' && catVal === 'All' && !qVal && rows.length >= pickerState.total) {
                         pickerState.allItems = rows;
                     }
                 }
@@ -836,7 +935,10 @@
                 const { hidden, search } = getEls();
                 if (hidden) hidden.value = 'All';
                 if (search) search.value = '';
-                await loadPage(false);
+                const lim = getUserSubscriptionLimits();
+                const forceSrv = Boolean(lim.isStandardUser && (lim.maxIdeas > 0 || lim.allowedScale.toLowerCase() !== 'all'));
+                if (forceSrv) pickerState.allItems = null;
+                await loadPage(false, null, forceSrv);
             },
             reload: () => {
                 pickerState.allItems = null;
@@ -1134,56 +1236,22 @@
             };
 
             const total = Number(stats.total_indian_ideas || 0);
-            setText('kpi-total-ideas', fmtNum(total));
-            setText('kpi-inv-opps', fmtNum(stats.total_investment_opportunities || total));
-            setText('kpi-total-sectors', fmtNum(stats.total_economic_sectors || 0));
-            setText('kpi-total-categories', fmtNum(stats.total_categories || 0));
-            setText('kpi-recent-added', fmtNum(stats.recently_added_count || 0));
-            setText('kpi-total-subcategories', fmtNum(stats.total_subcategories || 0));
-            setText('kpi-micro-cnt', fmtNum(stats.micro_cnt || 0));
-            setText('kpi-small-cnt', fmtNum(stats.small_cnt || 0));
-            setText('kpi-med-cnt', fmtNum(stats.med_cnt || 0));
+            state.ovAllCategories = catRes.categories || [];
+            state.ovAllSubcategories = subRes.subcategories || [];
 
-            const aiPct = Number(stats.ai_pct || 0);
-            const robotPct = Number(stats.robot_pct || 0);
-            const nonAiPct = total ? (100 - aiPct).toFixed(2) : '0.00';
-            const nonRobotPct = total ? (100 - robotPct).toFixed(2) : '0.00';
+            updateLastUpdatedTimestamp('india-last-updated');
 
-            setText('kpi-ai-cnt', fmtNum(stats.ai_enabled || 0));
-            setText('kpi-ai-pct', `${aiPct}% AI`);
-            setText('kpi-non-ai-pct', `${nonAiPct}% Conventional`);
-            setStyleWidth('kpi-ai-bar', aiPct);
+            const sectors = stats.sectors || [];
+            populateSelect('explorer-filter-sector', sectors, 'All Sectors', 'All');
+            populateOverviewDropdowns(stats, catRes.categories || [], subRes.subcategories || [], locRes || {});
 
-            setText('kpi-robot-cnt', fmtNum(stats.robots_used || 0));
-            setText('kpi-robot-pct', `${robotPct}% Robotics`);
-            setText('kpi-non-robot-pct', `${nonRobotPct}% Non-Robotics`);
-            setStyleWidth('kpi-robot-bar', robotPct);
-
-            setText('india-overview-sub', `Live MySQL Table: business_ideas (${fmtNum(total)} records across ${fmtNum(stats.total_categories || 0)} categories & ${fmtNum(stats.total_economic_sectors || 0)} economic sectors).`);
-
-            // Page 5 Tech KPIs & dynamic concentration insight
-            setText('tech-ai-cnt', fmtNum(stats.ai_enabled || 0));
-            setText('tech-ai-sub', `${aiPct}% AI Adoption`);
-            setText('tech-non-ai-cnt', fmtNum(stats.non_ai || 0));
-            setText('tech-non-ai-sub', `${nonAiPct}% Manual & Semi-Automated`);
-            setText('tech-robot-cnt', fmtNum(stats.robots_used || 0));
-            setText('tech-robot-sub', `${robotPct}% Physical Automation`);
-
-            const topRobotsCat = (stats.top_categories || []).slice().sort((a, b) => Number(b.robots || 0) - Number(a.robots || 0))[0];
-            const totalRobots = Number(stats.robots_used || 0);
-            const concPct = (totalRobots > 0 && topRobotsCat) ? ((Number(topRobotsCat.robots || 0) / totalRobots) * 100).toFixed(1) : '0.0';
-            setText('tech-robot-conc', `${concPct}%`);
-            setText('tech-robot-conc-sub', topRobotsCat ? `Top: ${topRobotsCat.category}` : 'Across Active Categories');
-
-            const topAiCat = (stats.top_categories || []).slice().sort((a, b) => Number(b.ai || 0) - Number(a.ai || 0))[0];
-            setText('tech-insight-text', `Live MySQL analysis of ${fmtNum(total)} Indian records: ${fmtNum(stats.ai_enabled || 0)} (${aiPct}%) leverage AI—led by ${topAiCat ? `${topAiCat.category} (${fmtNum(topAiCat.ai)} ideas)` : 'technology sectors'}—while physical robotics (${fmtNum(totalRobots)} ideas, ${robotPct}%) is concentrated in ${topRobotsCat ? `${topRobotsCat.category} (${concPct}%)` : 'industrial segments'}.`);
+            const ovState = getOverviewFilterState();
+            if (!ovState.hasFilters) {
+                applyOverviewStatsSnapshot(stats);
+            }
 
             const schemaInd = document.getElementById('schema-badge-ind');
             if (schemaInd) schemaInd.innerHTML = `<i class="fa-solid fa-table text-success me-2"></i>business_ideas: ${fmtNum(total)}`;
-
-            // Populate Dropdowns once / keep up to date
-            const sectors = stats.sectors || [];
-            populateSelect('explorer-filter-sector', sectors, 'All Sectors', 'All');
 
             const rawCats = catRes.categories || [];
             const cats = rawCats.map(c => ({
@@ -1273,7 +1341,10 @@
             }
 
             renderIndiaOverviewChartsLive(stats);
+            renderIndiaVsGlobalTrendsChart(stats);
+            renderLatestOverviewIdeaCard(stats);
             renderIndiaTechChartsLive(stats);
+            renderIndiaCategoryCards();
             if (!getIndiaExplorerState().hasFilters) {
                 renderIndiaFilterPrompt(false);
             }
@@ -1288,57 +1359,1392 @@
         return state.indiaDashboardPromise;
     }
 
-    function renderIndiaOverviewChartsLive(stats) {
-        if (!window.Chart || !stats) return;
-        const { text, grid } = chartColors();
+    function updateLastUpdatedTimestamp(elId) {
+        const updEl = document.getElementById(elId);
+        if (!updEl) return;
+        const now = new Date();
+        const formatted = now.toLocaleString('en-GB', {
+            day: '2-digit', month: 'short', year: 'numeric',
+            hour: '2-digit', minute: '2-digit', hour12: true,
+        }).replace(',', '');
+        updEl.textContent = `Last Updated: ${formatted}`;
+    }
 
-        destroyChart('topCat');
-        const c1 = document.getElementById('chart-top-categories')?.getContext('2d');
-        const top10 = (stats.top_categories || []).slice(0, 10);
-        if (c1) {
-            setChart('topCat', new Chart(c1, {
-                type: 'bar',
-                data: {
-                    labels: top10.map(c => c.category.length > 24 ? c.category.slice(0, 21) + '...' : c.category),
-                    datasets: [{
-                        label: 'Business Ideas (MySQL)',
-                        data: top10.map(c => Number(c.total || 0)),
-                        backgroundColor: '#2563eb',
-                        borderRadius: 6,
-                    }],
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        x: { ticks: { color: text, font: { size: 10 } }, grid: { display: false } },
-                        y: { ticks: { color: text }, grid: { color: grid } },
+    function applyOverviewStatsSnapshot(stats) {
+        if (!stats) return;
+        const setText = (id, text) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = text;
+        };
+        const setStyleWidth = (id, pct) => {
+            const el = document.getElementById(id);
+            if (el) el.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        };
+        const total = Number(stats.total_indian_ideas || 0);
+        setText('kpi-total-ideas', fmtNum(total));
+        setText('kpi-inv-opps', fmtNum(stats.total_investment_opportunities || total));
+        setText('kpi-total-sectors', fmtNum(stats.total_economic_sectors || 0));
+        setText('kpi-total-categories', fmtNum(stats.total_categories || 0));
+        setText('kpi-recent-added', fmtNum(stats.recently_added_count || 0));
+        setText('kpi-total-subcategories', fmtNum(stats.total_subcategories || 0));
+        setText('kpi-micro-cnt', fmtNum(stats.micro_cnt || 0));
+        setText('kpi-small-cnt', fmtNum(stats.small_cnt || 0));
+        setText('kpi-med-cnt', fmtNum(stats.med_cnt || 0));
+
+        const aiPct = Number(stats.ai_pct || 0);
+        const robotPct = Number(stats.robot_pct || 0);
+        const nonAiPct = total ? (100 - aiPct).toFixed(2) : '0.00';
+        const nonRobotPct = total ? (100 - robotPct).toFixed(2) : '0.00';
+
+        setText('kpi-ai-cnt', fmtNum(stats.ai_enabled || 0));
+        setText('kpi-ai-pct', `${aiPct}% AI`);
+        setText('kpi-non-ai-pct', `${nonAiPct}% Conventional`);
+        setStyleWidth('kpi-ai-bar', aiPct);
+
+        setText('kpi-robot-cnt', fmtNum(stats.robots_used || 0));
+        setText('kpi-robot-pct', `${robotPct}% Robotics`);
+        setText('kpi-non-robot-pct', `${nonRobotPct}% Non-Robotics`);
+        setStyleWidth('kpi-robot-bar', robotPct);
+
+        // Page 5 Tech KPIs & dynamic concentration insight
+        setText('tech-ai-cnt', fmtNum(stats.ai_enabled || 0));
+        setText('tech-ai-sub', `${aiPct}% AI Adoption`);
+        setText('tech-non-ai-cnt', fmtNum(stats.non_ai || 0));
+        setText('tech-non-ai-sub', `${nonAiPct}% Manual & Semi-Automated`);
+        setText('tech-robot-cnt', fmtNum(stats.robots_used || 0));
+        setText('tech-robot-sub', `${robotPct}% Physical Automation`);
+
+        const topRobotsCat = (stats.top_categories || []).slice().sort((a, b) => Number(b.robots || 0) - Number(a.robots || 0))[0];
+        const totalRobots = Number(stats.robots_used || 0);
+        const concPct = (totalRobots > 0 && topRobotsCat) ? ((Number(topRobotsCat.robots || 0) / totalRobots) * 100).toFixed(1) : '0.0';
+        setText('tech-robot-conc', `${concPct}%`);
+        setText('tech-robot-conc-sub', topRobotsCat ? `Top: ${topRobotsCat.category}` : 'Across Active Categories');
+
+        const topAiCat = (stats.top_categories || []).slice().sort((a, b) => Number(b.ai || 0) - Number(a.ai || 0))[0];
+        setText('tech-insight-text', `Live MySQL analysis of ${fmtNum(total)} Indian records: ${fmtNum(stats.ai_enabled || 0)} (${aiPct}%) leverage AI—led by ${topAiCat ? `${topAiCat.category} (${fmtNum(topAiCat.ai)} ideas)` : 'technology sectors'}—while physical robotics (${fmtNum(totalRobots)} ideas, ${robotPct}%) is concentrated in ${topRobotsCat ? `${topRobotsCat.category} (${concPct}%)` : 'industrial segments'}.`);
+
+        // Executive Overview Key Insights card
+        const topCat = (stats.top_categories || [])[0];
+        const topShare = (total > 0 && topCat) ? ((Number(topCat.total || 0) / total) * 100).toFixed(1) : '0.0';
+        const secEl = document.getElementById('ov-insight-sector');
+        if (secEl) {
+            secEl.innerHTML = topCat
+                ? `<strong>${escHtml(topCat.category)}</strong> is the top category with <strong>${topShare}%</strong> share (${fmtNum(topCat.total)} ideas)`
+                : 'No category insights available for current filters.';
+        }
+        const aiEl = document.getElementById('ov-insight-ai');
+        if (aiEl) {
+            aiEl.innerHTML = `AI adoption in <strong>${aiPct}%</strong> of business ideas (${fmtNum(stats.ai_enabled || 0)} ideas)`;
+        }
+        const robEl = document.getElementById('ov-insight-robots');
+        if (robEl) {
+            robEl.innerHTML = `Robotics adoption in <strong>${robotPct}%</strong> of ideas (${fmtNum(stats.robots_used || 0)} ideas)`;
+        }
+    }
+
+    function populateOverviewDropdowns(stats, rawCats, rawSubs, locRes) {
+        populateSelect('ov-filter-sector', stats?.sectors || [], 'All Sectors', 'All');
+
+        const catItems = (rawCats || []).map(c => ({
+            value: c.category,
+            label: `${c.category} (${fmtNum(c.total_ideas)})`,
+        }));
+        populateSelect('ov-filter-category', catItems, 'All Categories', 'All');
+
+        const subItems = (rawSubs || []).map(s => ({
+            value: s.subcategory,
+            label: `${s.subcategory} (${fmtNum(s.total_ideas)})`,
+        }));
+        populateSelect('ov-filter-subcategory', subItems, 'All Subcategories', 'All');
+
+        const invSel = document.getElementById('ov-filter-investment');
+        if (invSel && invSel.options.length <= 1) {
+            const opts = Object.entries(INVESTMENT_RANGE_LABELS).map(([k, label]) => `<option value="${escHtml(k)}">${escHtml(label)}</option>`).join('');
+            invSel.innerHTML = `<option value="">Any Range</option>${opts}`;
+        }
+
+        const stateItems = (locRes?.states || []).map(s => ({
+            value: s.state,
+            label: `${s.state} (${fmtNum(s.total_ideas)})`,
+        }));
+        populateSelect('ov-filter-location', stateItems, 'All Locations', 'All');
+        populateSelect('india-cat-card-sector', stats?.sectors || [], 'All Sectors', 'All');
+    }
+
+    const EXACT_CATEGORY_IMAGE_MAP = {
+        'agriculture & allied services': { img: 'agri_food.jpg', icon: 'fa-seedling', grad: 'linear-gradient(135deg, #22c55e, #059669)', accent: 'linear-gradient(90deg, #22c55e, #10b981)' },
+        'automotive, electric vehicles (ev) & railways': { img: 'automotive_ev_railways.svg', icon: 'fa-car-side', grad: 'linear-gradient(135deg, #06b6d4, #2563eb)', accent: 'linear-gradient(90deg, #38bdf8, #2563eb)' },
+        'bfsi, fintech, taxation & business compliance': { img: 'fintech_security.svg', icon: 'fa-landmark', grad: 'linear-gradient(135deg, #2563eb, #f59e0b)', accent: 'linear-gradient(90deg, #38bdf8, #fbbf24)' },
+        'building materials, ceramics, glass & hardware': { img: 'building_materials_ceramics.svg', icon: 'fa-cubes', grad: 'linear-gradient(135deg, #f97316, #b45309)', accent: 'linear-gradient(90deg, #fb923c, #f59e0b)' },
+        'chemicals, petrochemicals & industrial gases': { img: 'chemicals_petrochemicals.svg', icon: 'fa-flask', grad: 'linear-gradient(135deg, #06b6d4, #10b981)', accent: 'linear-gradient(90deg, #22d3ee, #34d399)' },
+        'consumer durables, appliances & lifestyle products': { img: 'consumer_durables_appliances.svg', icon: 'fa-tv', grad: 'linear-gradient(135deg, #3b82f6, #7c3aed)', accent: 'linear-gradient(90deg, #60a5fa, #a855f7)' },
+        'defence manufacturing & military supplies': { img: 'defence_manufacturing.svg', icon: 'fa-shield', grad: 'linear-gradient(135deg, #22c55e, #1d4ed8)', accent: 'linear-gradient(90deg, #4ade80, #38bdf8)' },
+        'digital & data services': { img: 'digital_data_services.svg', icon: 'fa-server', grad: 'linear-gradient(135deg, #2563eb, #14b8a6)', accent: 'linear-gradient(90deg, #38bdf8, #2dd4bf)' },
+        'education & skill services': { img: 'education_skill_services.svg', icon: 'fa-chalkboard-user', grad: 'linear-gradient(135deg, #818cf8, #4f46e5)', accent: 'linear-gradient(90deg, #a5b4fc, #6366f1)' },
+        'education, skilling & professional services': { img: 'education_skilling.jpg', icon: 'fa-graduation-cap', grad: 'linear-gradient(135deg, #6366f1, #2563eb)', accent: 'linear-gradient(90deg, #818cf8, #38bdf8)' },
+        'electrical equipment, power transmission & grid': { img: 'electrical_power_grid.svg', icon: 'fa-bolt', grad: 'linear-gradient(135deg, #f59e0b, #2563eb)', accent: 'linear-gradient(90deg, #fbbf24, #38bdf8)' },
+        'electronics, ems, iot & semiconductors': { img: 'electronics_ai.jpg', icon: 'fa-microchip', grad: 'linear-gradient(135deg, #06b6d4, #2563eb)', accent: 'linear-gradient(90deg, #38bdf8, #2563eb)' },
+        'energy, environment & utilities': { img: 'energy_environment_utilities.svg', icon: 'fa-wind', grad: 'linear-gradient(135deg, #10b981, #0ea5e9)', accent: 'linear-gradient(90deg, #34d399, #38bdf8)' },
+        'environmental engineering, waste management & esg': { img: 'chemicals_env.jpg', icon: 'fa-leaf', grad: 'linear-gradient(135deg, #10b981, #06b6d4)', accent: 'linear-gradient(90deg, #34d399, #22d3ee)' },
+        'facility management, commercial laundry & disinfection': { img: 'facility_management_laundry.svg', icon: 'fa-broom', grad: 'linear-gradient(135deg, #0ea5e9, #14b8a6)', accent: 'linear-gradient(90deg, #38bdf8, #2dd4bf)' },
+        'fashion, textile & consumer goods': { img: 'fashion_textile_consumer.svg', icon: 'fa-bag-shopping', grad: 'linear-gradient(135deg, #e879f9, #7c3aed)', accent: 'linear-gradient(90deg, #f0abfc, #a855f7)' },
+        'food & beverage': { img: 'food_beverage.svg', icon: 'fa-utensils', grad: 'linear-gradient(135deg, #fb923c, #d97706)', accent: 'linear-gradient(90deg, #fdba74, #f59e0b)' },
+        'food processing, agriculture & dairy': { img: 'food_processing_dairy.svg', icon: 'fa-wheat-awn', grad: 'linear-gradient(135deg, #22c55e, #f59e0b)', accent: 'linear-gradient(90deg, #4ade80, #fbbf24)' },
+        'green technology': { img: 'green_technology.svg', icon: 'fa-seedling', grad: 'linear-gradient(135deg, #22c55e, #059669)', accent: 'linear-gradient(90deg, #4ade80, #10b981)' },
+        'health, wellness, ayush & alternative medicine': { img: 'health_wellness_ayush.svg', icon: 'fa-spa', grad: 'linear-gradient(135deg, #10b981, #f59e0b)', accent: 'linear-gradient(90deg, #34d399, #fbbf24)' },
+        'healthcare & pharma': { img: 'healthcare_pharma_plus.svg', icon: 'fa-stethoscope', grad: 'linear-gradient(135deg, #f43f5e, #14b8a6)', accent: 'linear-gradient(90deg, #fb7185, #2dd4bf)' },
+        'healthcare, pharmaceuticals & medical devices': { img: 'healthcare_pharma.jpg', icon: 'fa-heart-pulse', grad: 'linear-gradient(135deg, #f43f5e, #e11d48)', accent: 'linear-gradient(90deg, #f43f5e, #fb7185)' },
+        'heavy engineering, precision machining & tooling': { img: 'heavy_engineering_machining.svg', icon: 'fa-gears', grad: 'linear-gradient(135deg, #3b82f6, #f59e0b)', accent: 'linear-gradient(90deg, #60a5fa, #fbbf24)' },
+        'home & personal services': { img: 'home_personal_services.svg', icon: 'fa-house-chimney', grad: 'linear-gradient(135deg, #3b82f6, #0ea5e9)', accent: 'linear-gradient(90deg, #60a5fa, #38bdf8)' },
+        'it, software, ai & india stack': { img: 'it_software_ai_stack.svg', icon: 'fa-code', grad: 'linear-gradient(135deg, #2563eb, #06b6d4)', accent: 'linear-gradient(90deg, #38bdf8, #818cf8)' },
+        'industrial manufacturing & equipment': { img: 'manufacturing.jpg', icon: 'fa-industry', grad: 'linear-gradient(135deg, #3b82f6, #1d4ed8)', accent: 'linear-gradient(90deg, #60a5fa, #2563eb)' },
+        'local services & hyperlocal marketplaces': { img: 'local_services_hyperlocal.svg', icon: 'fa-location-dot', grad: 'linear-gradient(135deg, #a855f7, #3b82f6)', accent: 'linear-gradient(90deg, #c084fc, #38bdf8)' },
+        'logistics, warehousing & supply chain': { img: 'logistics_maritime.jpg', icon: 'fa-warehouse', grad: 'linear-gradient(135deg, #14b8a6, #0f766e)', accent: 'linear-gradient(90deg, #2dd4bf, #0d9488)' },
+        'manufacturing & small production': { img: 'manufacturing_small_production.svg', icon: 'fa-robot', grad: 'linear-gradient(135deg, #2563eb, #f59e0b)', accent: 'linear-gradient(90deg, #60a5fa, #fbbf24)' },
+        'maritime, ports, shipping & marine safety': { img: 'maritime_ports_shipping.svg', icon: 'fa-ship', grad: 'linear-gradient(135deg, #0284c7, #0f766e)', accent: 'linear-gradient(90deg, #38bdf8, #2dd4bf)' },
+        'media, entertainment, gaming & events': { img: 'media_tourism.jpg', icon: 'fa-gamepad', grad: 'linear-gradient(135deg, #8b5cf6, #0ea5e9)', accent: 'linear-gradient(90deg, #a78bfa, #38bdf8)' },
+        'media, events, travel & entertainment': { img: 'media_events_travel.svg', icon: 'fa-film', grad: 'linear-gradient(135deg, #c026d3, #2563eb)', accent: 'linear-gradient(90deg, #e879f9, #38bdf8)' },
+        'metallurgy, mining & foundries': { img: 'metallurgy_mining_foundries.svg', icon: 'fa-fire', grad: 'linear-gradient(135deg, #f97316, #dc2626)', accent: 'linear-gradient(90deg, #fbbf24, #ef4444)' },
+        'mobility & cleantech': { img: 'mobility_cleantech.svg', icon: 'fa-charging-station', grad: 'linear-gradient(135deg, #14b8a6, #2563eb)', accent: 'linear-gradient(90deg, #2dd4bf, #38bdf8)' },
+        'packaging, paper & printing': { img: 'packaging_services.svg', icon: 'fa-box-open', grad: 'linear-gradient(135deg, #14b8a6, #f59e0b)', accent: 'linear-gradient(90deg, #2dd4bf, #fbbf24)' },
+        'personal & pet services': { img: 'personal_pet_services.svg', icon: 'fa-hand-holding-heart', grad: 'linear-gradient(135deg, #a855f7, #10b981)', accent: 'linear-gradient(90deg, #c084fc, #34d399)' },
+        'personal care, beauty & cosmetics': { img: 'personal_care_beauty.svg', icon: 'fa-wand-magic-sparkles', grad: 'linear-gradient(135deg, #ec4899, #8b5cf6)', accent: 'linear-gradient(90deg, #f472b6, #a78bfa)' },
+        'pet care, animal nutrition & veterinary services': { img: 'pet_care.svg', icon: 'fa-paw', grad: 'linear-gradient(135deg, #14b8a6, #0ea5e9)', accent: 'linear-gradient(90deg, #2dd4bf, #38bdf8)' },
+        'real estate, civil infrastructure & peb': { img: 'construction_infra.jpg', icon: 'fa-city', grad: 'linear-gradient(135deg, #f97316, #c2410c)', accent: 'linear-gradient(90deg, #fb923c, #ea580c)' },
+        'renewable energy & cleantech': { img: 'renewable_energy_cleantech.svg', icon: 'fa-solar-panel', grad: 'linear-gradient(135deg, #22c55e, #0284c7)', accent: 'linear-gradient(90deg, #4ade80, #38bdf8)' },
+        'renewable energy, cleantech & alternative fuels': { img: 'energy_ev.jpg', icon: 'fa-bolt', grad: 'linear-gradient(135deg, #10b981, #2563eb)', accent: 'linear-gradient(90deg, #34d399, #3b82f6)' },
+        'repair & maintenance services': { img: 'repair_maintenance_services.svg', icon: 'fa-wrench', grad: 'linear-gradient(135deg, #38bdf8, #f59e0b)', accent: 'linear-gradient(90deg, #38bdf8, #fbbf24)' },
+        'retail & resale': { img: 'retail_resale.svg', icon: 'fa-tags', grad: 'linear-gradient(135deg, #a855f7, #f59e0b)', accent: 'linear-gradient(90deg, #c084fc, #fbbf24)' },
+        'retail, e-commerce, d2c & automated vending': { img: 'retail_ecommerce.jpg', icon: 'fa-store', grad: 'linear-gradient(135deg, #a855f7, #7e22ce)', accent: 'linear-gradient(90deg, #c084fc, #9333ea)' },
+        'security systems & surveillance services': { img: 'security_surveillance.svg', icon: 'fa-shield-halved', grad: 'linear-gradient(135deg, #2563eb, #22c55e)', accent: 'linear-gradient(90deg, #38bdf8, #4ade80)' },
+        'space technology & satellite services': { img: 'space_tech.svg', icon: 'fa-satellite', grad: 'linear-gradient(135deg, #38bdf8, #1d4ed8)', accent: 'linear-gradient(90deg, #38bdf8, #2563eb)' },
+        'spiritual, temple & pooja economy': { img: 'spiritual_pooja.jpg', icon: 'fa-om', grad: 'linear-gradient(135deg, #f59e0b, #ea580c)', accent: 'linear-gradient(90deg, #fbbf24, #f97316)' },
+        'textiles, apparels, handloom & trims': { img: 'textile_fashion.jpg', icon: 'fa-shirt', grad: 'linear-gradient(135deg, #c026d3, #7e22ce)', accent: 'linear-gradient(90deg, #e879f9, #a855f7)' },
+        'tourism & local experiences': { img: 'tourism_local_experiences.svg', icon: 'fa-compass', grad: 'linear-gradient(135deg, #f59e0b, #7c3aed)', accent: 'linear-gradient(90deg, #fbbf24, #a855f7)' },
+        'waste management & circular economy': { img: 'waste_management_circular.svg', icon: 'fa-recycle', grad: 'linear-gradient(135deg, #22c55e, #0f766e)', accent: 'linear-gradient(90deg, #4ade80, #2dd4bf)' },
+        'water & sanitation solutions': { img: 'water_sanitation_solutions.svg', icon: 'fa-droplet', grad: 'linear-gradient(135deg, #0ea5e9, #14b8a6)', accent: 'linear-gradient(90deg, #38bdf8, #2dd4bf)' },
+    };
+
+    function getCategoryCardVisual(sector, category) {
+        const cat = String(category || '').trim().toLowerCase();
+        if (EXACT_CATEGORY_IMAGE_MAP[cat]) {
+            return EXACT_CATEGORY_IMAGE_MAP[cat];
+        }
+        const key = `${sector || ''} ${category || ''}`.toLowerCase();
+        if (cat.includes('spiritual') || cat.includes('temple') || cat.includes('pooja')) return EXACT_CATEGORY_IMAGE_MAP['spiritual, temple & pooja economy'];
+        if (cat.includes('space') || cat.includes('satellite')) return EXACT_CATEGORY_IMAGE_MAP['space technology & satellite services'];
+        if (cat.includes('pet') || cat.includes('animal') || cat.includes('veterinary')) return EXACT_CATEGORY_IMAGE_MAP['pet care, animal nutrition & veterinary services'];
+        if (cat.includes('security') || cat.includes('surveillance')) return EXACT_CATEGORY_IMAGE_MAP['security systems & surveillance services'];
+        if (cat.includes('bfsi') || cat.includes('fintech') || cat.includes('taxation')) return EXACT_CATEGORY_IMAGE_MAP['bfsi, fintech, taxation & business compliance'];
+        if (cat.includes('water') || cat.includes('sanitation')) return EXACT_CATEGORY_IMAGE_MAP['water & sanitation solutions'];
+        if (cat.includes('waste') || cat.includes('circular')) return EXACT_CATEGORY_IMAGE_MAP['waste management & circular economy'];
+        if (cat.includes('chemical') || cat.includes('petrochemical')) return EXACT_CATEGORY_IMAGE_MAP['chemicals, petrochemicals & industrial gases'];
+        if (cat.includes('dairy') || cat.includes('food processing')) return EXACT_CATEGORY_IMAGE_MAP['food processing, agriculture & dairy'];
+        if (cat.includes('food') || cat.includes('beverage')) return EXACT_CATEGORY_IMAGE_MAP['food & beverage'];
+        if (cat.includes('agri')) return EXACT_CATEGORY_IMAGE_MAP['agriculture & allied services'];
+        if (cat.includes('ayush') || cat.includes('wellness')) return EXACT_CATEGORY_IMAGE_MAP['health, wellness, ayush & alternative medicine'];
+        if (cat.includes('health') || cat.includes('pharma') || cat.includes('medical')) return EXACT_CATEGORY_IMAGE_MAP['healthcare, pharmaceuticals & medical devices'];
+        if (cat.includes('automotive') || cat.includes('electric vehicle') || cat.includes('railway')) return EXACT_CATEGORY_IMAGE_MAP['automotive, electric vehicles (ev) & railways'];
+        if (cat.includes('mobility')) return EXACT_CATEGORY_IMAGE_MAP['mobility & cleantech'];
+        if (cat.includes('electrical') || cat.includes('power') || cat.includes('grid')) return EXACT_CATEGORY_IMAGE_MAP['electrical equipment, power transmission & grid'];
+        if (cat.includes('renewable') || cat.includes('solar')) return EXACT_CATEGORY_IMAGE_MAP['renewable energy, cleantech & alternative fuels'];
+        if (cat.includes('green')) return EXACT_CATEGORY_IMAGE_MAP['green technology'];
+        if (cat.includes('software') || cat.includes('ai') || cat.includes('india stack')) return EXACT_CATEGORY_IMAGE_MAP['it, software, ai & india stack'];
+        if (cat.includes('digital') || cat.includes('data')) return EXACT_CATEGORY_IMAGE_MAP['digital & data services'];
+        if (cat.includes('electronics') || cat.includes('semiconductor') || cat.includes('iot')) return EXACT_CATEGORY_IMAGE_MAP['electronics, ems, iot & semiconductors'];
+        if (cat.includes('maritime') || cat.includes('ship') || cat.includes('port')) return EXACT_CATEGORY_IMAGE_MAP['maritime, ports, shipping & marine safety'];
+        if (cat.includes('logistics') || cat.includes('warehous')) return EXACT_CATEGORY_IMAGE_MAP['logistics, warehousing & supply chain'];
+        if (cat.includes('tourism')) return EXACT_CATEGORY_IMAGE_MAP['tourism & local experiences'];
+        if (cat.includes('media') || cat.includes('gaming') || cat.includes('entertainment')) return EXACT_CATEGORY_IMAGE_MAP['media, entertainment, gaming & events'];
+        if (cat.includes('beauty') || cat.includes('cosmetic') || cat.includes('personal care')) return EXACT_CATEGORY_IMAGE_MAP['personal care, beauty & cosmetics'];
+        if (cat.includes('fashion')) return EXACT_CATEGORY_IMAGE_MAP['fashion, textile & consumer goods'];
+        if (cat.includes('textile') || cat.includes('apparel') || cat.includes('handloom')) return EXACT_CATEGORY_IMAGE_MAP['textiles, apparels, handloom & trims'];
+        if (cat.includes('metallurgy') || cat.includes('mining') || cat.includes('foundr')) return EXACT_CATEGORY_IMAGE_MAP['metallurgy, mining & foundries'];
+        if (cat.includes('defence') || cat.includes('military')) return EXACT_CATEGORY_IMAGE_MAP['defence manufacturing & military supplies'];
+        if (cat.includes('heavy engineering') || cat.includes('machining')) return EXACT_CATEGORY_IMAGE_MAP['heavy engineering, precision machining & tooling'];
+        if (cat.includes('building') || cat.includes('ceramic') || cat.includes('glass')) return EXACT_CATEGORY_IMAGE_MAP['building materials, ceramics, glass & hardware'];
+        if (cat.includes('real estate') || cat.includes('infrastructure')) return EXACT_CATEGORY_IMAGE_MAP['real estate, civil infrastructure & peb'];
+        if (cat.includes('education') || cat.includes('skill')) return EXACT_CATEGORY_IMAGE_MAP['education, skilling & professional services'];
+        if (cat.includes('repair') || cat.includes('maintenance')) return EXACT_CATEGORY_IMAGE_MAP['repair & maintenance services'];
+        if (cat.includes('facility') || cat.includes('laundry')) return EXACT_CATEGORY_IMAGE_MAP['facility management, commercial laundry & disinfection'];
+        if (cat.includes('packaging') || cat.includes('paper') || cat.includes('printing')) return EXACT_CATEGORY_IMAGE_MAP['packaging, paper & printing'];
+        if (cat.includes('resale')) return EXACT_CATEGORY_IMAGE_MAP['retail & resale'];
+        if (cat.includes('retail') || cat.includes('e-commerce')) return EXACT_CATEGORY_IMAGE_MAP['retail, e-commerce, d2c & automated vending'];
+        if (key.includes('manufactur')) return EXACT_CATEGORY_IMAGE_MAP['industrial manufacturing & equipment'];
+        return { img: 'manufacturing.jpg', icon: 'fa-briefcase', grad: 'linear-gradient(135deg, #2563eb, #0ea5e9)', accent: 'linear-gradient(90deg, #3b82f6, #38bdf8)' };
+    }
+
+    const SUBCATEGORY_KEYWORD_VISUAL_RULES = [
+        { terms: ['satellite', 'space', 'aerospace', 'drone', 'uav', 'avionic'], key: 'space technology & satellite services' },
+        { terms: ['solar', 'wind', 'hydrogen', 'biofuel', 'biogas', 'renewable', 'geothermal'], key: 'renewable energy & cleantech' },
+        { terms: ['electric vehicle', 'ev ', 'ev-', 'charging', 'battery', 'lithium', 'e-mobility', 'railway', 'metro'], key: 'automotive, electric vehicles (ev) & railways' },
+        { terms: ['dairy', 'milk', 'cheese', 'paneer', 'butter', 'ghee', 'ice cream', 'cold chain'], key: 'food processing, agriculture & dairy' },
+        { terms: ['bakery', 'cafe', 'restaurant', 'catering', 'cloud kitchen', 'beverage', 'coffee', 'tea', 'spice', 'snack', 'confectionery'], key: 'food & beverage' },
+        { terms: ['hydroponic', 'organic farm', 'polyhouse', 'greenhouse', 'seed', 'nursery', 'aquaculture', 'fishery', 'poultry', 'mushroom', 'apiary', 'honey'], key: 'agriculture & allied services' },
+        { terms: ['ayurveda', 'ayush', 'herbal', 'yoga', 'spa', 'wellness', 'naturopathy', 'nutrition'], key: 'health, wellness, ayush & alternative medicine' },
+        { terms: ['pharma', 'diagnostic', 'pathology', 'hospital', 'clinic', 'telemedicine', 'medical device', 'surgical', 'dental'], key: 'healthcare, pharmaceuticals & medical devices' },
+        { terms: ['pet', 'veterinary', 'animal', 'kennel', 'grooming'], key: 'pet care, animal nutrition & veterinary services' },
+        { terms: ['cosmetic', 'skincare', 'beauty', 'salon', 'perfume', 'fragrance', 'hair care'], key: 'personal care, beauty & cosmetics' },
+        { terms: ['laundry', 'dry clean', 'housekeeping', 'sanitiz', 'disinfect', 'pest control', 'facility'], key: 'facility management, commercial laundry & disinfection' },
+        { terms: ['security', 'cctv', 'surveillance', 'biometric', 'fire safety', 'alarm'], key: 'security systems & surveillance services' },
+        { terms: ['fintech', 'payment', 'upi', 'lending', 'insurance', 'tax', 'gst', 'accounting', 'audit', 'wealth', 'nbfc'], key: 'bfsi, fintech, taxation & business compliance' },
+        { terms: ['cyber', 'cloud', 'saas', 'software', 'ai ', 'artificial intelligence', 'machine learning', 'blockchain', 'erp', 'crm', 'app dev'], key: 'it, software, ai & india stack' },
+        { terms: ['data center', 'analytics', 'bpo', 'kpo', 'digital marketing', 'seo'], key: 'digital & data services' },
+        { terms: ['semiconductor', 'pcb', 'iot', 'sensor', 'embedded', 'robotics', 'automation', 'electronic'], key: 'electronics, ems, iot & semiconductors' },
+        { terms: ['maritime', 'port', 'shipping', 'vessel', 'marine', 'freight', 'cargo'], key: 'maritime, ports, shipping & marine safety' },
+        { terms: ['warehouse', 'logistics', 'courier', 'supply chain', '3pl', 'fulfillment', 'fleet', 'transport'], key: 'logistics, warehousing & supply chain' },
+        { terms: ['packaging', 'corrugated', 'carton', 'label', 'printing', 'paper', 'box'], key: 'packaging, paper & printing' },
+        { terms: ['recycl', 'e-waste', 'plastic waste', 'compost', 'circular', 'scrap', 'upcycl'], key: 'waste management & circular economy' },
+        { terms: ['water', 'ro plant', 'stp', 'etp', 'desalination', 'rainwater', 'sanitation'], key: 'water & sanitation solutions' },
+        { terms: ['temple', 'pooja', 'puja', 'incense', 'agarbatti', 'spiritual', 'astrology'], key: 'spiritual, temple & pooja economy' },
+        { terms: ['tourism', 'hotel', 'resort', 'homestay', 'travel', 'eco-tourism', 'heritage'], key: 'tourism & local experiences' },
+        { terms: ['gaming', 'esports', 'ott', 'podcast', 'animation', 'vfx', 'event', 'studio', 'film'], key: 'media, entertainment, gaming & events' },
+        { terms: ['handloom', 'embroidery', 'garment', 'apparel', 'fabric', 'textile', 'yarn', 'weaving'], key: 'textiles, apparels, handloom & trims' },
+        { terms: ['fashion', 'footwear', 'leather', 'jewellery', 'jewelry', 'bag', 'accessory'], key: 'fashion, textile & consumer goods' },
+        { terms: ['e-commerce', 'd2c', 'vending', 'kiosk', 'retail', 'supermarket', 'kirana'], key: 'retail, e-commerce, d2c & automated vending' },
+        { terms: ['resale', 'thrift', 'refurbish', 'second-hand'], key: 'retail & resale' },
+        { terms: ['cnc', 'lathe', 'die', 'mould', 'mold', 'tooling', 'machining', 'fabrication', 'welding'], key: 'heavy engineering, precision machining & tooling' },
+        { terms: ['foundry', 'casting', 'forging', 'steel', 'alloy', 'mining', 'metallurg'], key: 'metallurgy, mining & foundries' },
+        { terms: ['ceramic', 'tile', 'brick', 'cement', 'glass', 'hardware', 'sanitaryware', 'plywood', 'granite'], key: 'building materials, ceramics, glass & hardware' },
+        { terms: ['peb', 'construction', 'real estate', 'interior', 'architect', 'modular'], key: 'real estate, civil infrastructure & peb' },
+        { terms: ['chemical', 'polymer', 'resin', 'adhesive', 'paint', 'coating', 'solvent', 'industrial gas'], key: 'chemicals, petrochemicals & industrial gases' },
+        { terms: ['transformer', 'switchgear', 'cable', 'wire', 'grid', 'substation', 'power'], key: 'electrical equipment, power transmission & grid' },
+        { terms: ['appliance', 'led', 'hvac', 'air condition', 'refrigerat', 'kitchenware', 'furniture'], key: 'consumer durables, appliances & lifestyle products' },
+        { terms: ['repair', 'maintenance', 'amc', 'servicing', 'mechanic'], key: 'repair & maintenance services' },
+        { terms: ['edtech', 'coaching', 'training', 'skilling', 'vocational', 'school', 'tuition'], key: 'education, skilling & professional services' },
+        { terms: ['defence', 'defense', 'tactical', 'ballistic', 'munition'], key: 'defence manufacturing & military supplies' },
+        { terms: ['hyperlocal', 'on-demand', 'errand', 'local service'], key: 'local services & hyperlocal marketplaces' },
+    ];
+
+    function getSubcategoryCardVisual(subcategoryName, sector, categoryName) {
+        const sub = String(subcategoryName || '').trim().toLowerCase();
+        if (sub) {
+            for (const rule of SUBCATEGORY_KEYWORD_VISUAL_RULES) {
+                if (rule.terms.some(t => sub.includes(t))) {
+                    const matched = EXACT_CATEGORY_IMAGE_MAP[rule.key];
+                    if (matched) return matched;
+                }
+            }
+        }
+        return getCategoryCardVisual(sector, categoryName);
+    }
+
+    async function renderCategoryCardsGrid(cfg) {
+        const grid = document.getElementById(cfg.gridId);
+        if (!grid) return;
+
+        let allCats = cfg.getCategories();
+        if (!allCats || !allCats.length) {
+            try {
+                allCats = await cfg.loadCategories();
+            } catch (err) {
+                grid.innerHTML = `<div class="col-12 text-center text-danger py-4">Failed to load categories: ${escHtml(err.message)}</div>`;
+                return;
+            }
+        }
+
+        const q = (document.getElementById(cfg.searchId)?.value || '').trim().toLowerCase();
+        const sectorFilter = document.getElementById(cfg.sectorId)?.value || 'All';
+        const sortBy = document.getElementById(cfg.sortId)?.value || 'ideas_desc';
+
+        let list = (allCats || []).slice();
+        if (sectorFilter !== 'All') {
+            list = list.filter(c => (c.economic_sector || '') === sectorFilter);
+        }
+        if (q) {
+            list = list.filter(c =>
+                String(c.category || '').toLowerCase().includes(q) ||
+                String(c.economic_sector || '').toLowerCase().includes(q)
+            );
+        }
+
+        const lim = getUserSubscriptionLimits();
+        const isAclRestricted = Boolean(lim.isStandardUser && (lim.maxIdeas > 0 || lim.allowedCategories.length > 0 || lim.allowedSubcategories.length > 0));
+
+        if (sortBy === 'name_asc') {
+            list.sort((a, b) => Number(Boolean(a.locked)) - Number(Boolean(b.locked)) || String(a.category || '').localeCompare(String(b.category || '')));
+        } else if (sortBy === 'subs_desc') {
+            list.sort((a, b) => Number(Boolean(a.locked)) - Number(Boolean(b.locked)) || Number(b.authorized_subcategories_count ?? b.subcategories_count ?? 0) - Number(a.authorized_subcategories_count ?? a.subcategories_count ?? 0));
+        } else if (sortBy === 'ai_desc') {
+            list.sort((a, b) => Number(Boolean(a.locked)) - Number(Boolean(b.locked)) || Number(b.ai_enabled || 0) - Number(a.ai_enabled || 0));
+        } else {
+            list.sort((a, b) => Number(Boolean(a.locked)) - Number(Boolean(b.locked)) || Number(b.authorized_ideas_count ?? b.total_ideas ?? 0) - Number(a.authorized_ideas_count ?? a.total_ideas ?? 0));
+        }
+
+        const totalAll = (allCats || []).length;
+        const unlockedTotal = (allCats || []).filter(c => !c.locked).length;
+        const cntEl = document.getElementById(cfg.countId);
+        if (cntEl) {
+            if (isAclRestricted) {
+                cntEl.textContent = `${fmtNum(unlockedTotal)} Unlocked • ${fmtNum(totalAll)} Total Categories`;
+            } else {
+                cntEl.textContent = list.length === totalAll
+                    ? `${fmtNum(totalAll)} Categories`
+                    : `${fmtNum(list.length)} of ${fmtNum(totalAll)} Categories`;
+            }
+        }
+        const subEl = document.getElementById(cfg.subId);
+        if (subEl) {
+            const quotaTag = isAclRestricted
+                ? ` (${fmtNum(unlockedTotal)} authorized categories${lim.maxIdeas > 0 ? ` • ${fmtNum(lim.maxIdeas)} subcategories` : ''}${lim.allowedScale.toLowerCase() !== 'all' ? ` • ${lim.allowedScale} Scale` : ''})`
+                : '';
+            subEl.textContent = `Showing ${fmtNum(list.length)} ${cfg.scopeLabel} business category cards — click an unlocked category to view its subcategories.${quotaTag}`;
+        }
+
+        if (!list.length) {
+            grid.innerHTML = `<div class="col-12 text-center text-muted py-5">
+                <i class="fa-solid fa-folder-open fs-3 mb-2 d-block"></i>
+                No categories matched your search. Try clearing the filters.
+            </div>`;
+            return;
+        }
+
+        grid.innerHTML = list.map((c, idx) => {
+            const vis = getCategoryCardVisual(c.economic_sector, c.category);
+            const catEsc = escHtml(c.category || '');
+            const secEsc = escHtml(c.economic_sector || 'General Sector');
+            const imgUrl = `${API_BASE}/category_images/${encodeURIComponent(vis.img)}`;
+            const fallbackUrl = `${API_BASE}/business_matrix_bg.jpg`;
+            const delayIdx = Math.min(idx, 16);
+            const isLocked = Boolean(c.locked);
+            const cardIdeas = isLocked ? 0 : Number(c.authorized_ideas_count ?? c.total_ideas ?? 0);
+            const cardNiches = isLocked ? 0 : Number(c.authorized_subcategories_count ?? c.subcategories_count ?? 0);
+            const cardAi = isLocked ? 0 : Number(c.ai_enabled || 0);
+            return `<div class="col-xl-3 col-lg-4 col-md-6">
+                <div class="bm-cat-card ${isLocked ? 'is-locked' : ''}" style="--cat-accent: ${vis.accent}; --bm-idx: ${delayIdx};" data-cat-name="${catEsc}" data-locked="${isLocked ? '1' : '0'}" role="button" tabindex="0">
+                    <div class="bm-cat-card-banner">
+                        <img src="${imgUrl}" alt="${catEsc}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackUrl}';">
+                        <span class="bm-cat-live-badge"><span class="bm-cat-live-dot"></span>${escHtml(cfg.scopeLabel)} Live</span>
+                        ${isLocked ? '<span class="bm-lock-badge"><i class="fa-solid fa-lock"></i>Locked</span>' : ''}
+                        <div class="bm-cat-card-head">
+                            <div class="bm-cat-card-icon" style="background: ${vis.grad};"><i class="fa-solid ${vis.icon}"></i></div>
+                            <span class="bm-cat-sector-pill" title="${secEsc}">${secEsc}</span>
+                        </div>
+                    </div>
+                    <div class="bm-cat-card-body">
+                        <div class="bm-cat-card-title">${catEsc}</div>
+                        <div>
+                            <div class="bm-cat-card-stats">
+                                <div class="bm-cat-stat-box">
+                                    <div class="bm-cat-stat-num">${isLocked ? '<i class="fa-solid fa-lock text-warning"></i>' : fmtNum(cardIdeas)}</div>
+                                    <div class="bm-cat-stat-lbl">${lim.allowedScale.toLowerCase() !== 'all' && !isLocked ? escHtml(lim.allowedScale) + ' Ideas' : 'Ideas'}</div>
+                                </div>
+                                <div class="bm-cat-stat-box">
+                                    <div class="bm-cat-stat-num">${isLocked ? '<i class="fa-solid fa-lock text-warning"></i>' : fmtNum(cardNiches)}</div>
+                                    <div class="bm-cat-stat-lbl">Subcats</div>
+                                </div>
+                                <div class="bm-cat-stat-box">
+                                    <div class="bm-cat-stat-num">${isLocked ? 'Locked' : fmtNum(cardAi)}</div>
+                                    <div class="bm-cat-stat-lbl">AI Ready</div>
+                                </div>
+                            </div>
+                            ${isLocked
+                                ? `<div class="bm-cat-card-cta is-locked"><span>Subscription Locked</span><i class="fa-solid fa-lock"></i></div>`
+                                : `<div class="bm-cat-card-cta"><span>View Subcategories</span><i class="fa-solid fa-arrow-right"></i></div>`}
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+
+        grid.querySelectorAll('.bm-cat-card').forEach(card => {
+            const openCard = () => {
+                const name = card.getAttribute('data-cat-name');
+                const locked = card.getAttribute('data-locked') === '1';
+                if (!name) return;
+                if (locked) {
+                    showSubscriptionLockModal('category', name);
+                    return;
+                }
+                cfg.onOpen(name);
+            };
+            card.addEventListener('click', openCard);
+            card.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openCard();
+                }
+            });
+        });
+    }
+
+    function normalizeOutCategoryCardItem(c) {
+        return {
+            category: c.category || '',
+            economic_sector: c.economic_sector || '',
+            total_ideas: Number(c.authorized_ideas_count ?? c.international_ideas_count ?? c.total_ideas ?? c.total ?? 0),
+            subcategories_count: Number(c.authorized_subcategories_count ?? c.subcategories_count ?? 0),
+            ai_enabled: Number(c.ai_enabled || 0),
+            locked: Boolean(c.locked),
+            authorized_subcategories_count: c.authorized_subcategories_count,
+            authorized_ideas_count: c.authorized_ideas_count,
+        };
+    }
+
+    function closeCategorySubcategoriesView(prefix) {
+        const catsWrap = document.getElementById(`${prefix}-cats-view-wrap`);
+        const subWrap = document.getElementById(`${prefix}-subcats-view-wrap`);
+        if (prefix === 'out') {
+            state.outActiveCategory = null;
+            state.outActiveSubcats = [];
+        } else {
+            state.indiaActiveCategory = null;
+            state.indiaActiveSubcats = [];
+        }
+        if (subWrap) subWrap.style.display = 'none';
+        if (catsWrap) catsWrap.style.display = 'block';
+    }
+
+    function renderSubcategoryCardsList(prefix, categoryName) {
+        const grid = document.getElementById(`${prefix}-subcat-cards-grid`);
+        const titleEl = document.getElementById(`${prefix}-subcat-active-title`);
+        const countEl = document.getElementById(`${prefix}-subcat-active-count`);
+        const searchEl = document.getElementById(`${prefix}-subcat-card-search`);
+        if (!grid) return;
+
+        const isOut = prefix === 'out';
+        const allItems = isOut ? (state.outActiveSubcats || []) : (state.indiaActiveSubcats || []);
+        const q = String(searchEl?.value || '').trim().toLowerCase();
+        const list = q
+            ? allItems.filter(s => String(s.subcategory || '').toLowerCase().includes(q) || String(s.economic_sector || '').toLowerCase().includes(q))
+            : allItems;
+        const lim = getUserSubscriptionLimits();
+        const scaleLabel = lim.isStandardUser && lim.allowedScale.toLowerCase() !== 'all'
+            ? `${lim.allowedScale} Scale`
+            : 'All Scales';
+
+        const authTotal = allItems.filter(s => !s.locked).length;
+        const lockedTotal = allItems.filter(s => s.locked).length;
+        if (titleEl) titleEl.textContent = categoryName;
+        if (countEl) {
+            countEl.textContent = lockedTotal > 0
+                ? `${fmtNum(authTotal)} Authorized • ${fmtNum(lockedTotal)} Locked`
+                : `${fmtNum(authTotal)} Subcategories`;
+        }
+
+        if (!list.length) {
+            grid.innerHTML = `<div class="col-12 text-center text-muted py-5">
+                <i class="fa-solid fa-layer-group fs-3 mb-2 d-block"></i>
+                No subcategories found inside this category.
+            </div>`;
+            return;
+        }
+
+        grid.innerHTML = list.map(s => {
+            const subName = String(s.subcategory || '').trim();
+            const isLocked = Boolean(s.locked);
+            const cnt = Number(isOut ? (s.international_ideas_count ?? s.total_ideas ?? 0) : (s.total_ideas ?? s.business_ideas_count ?? 0));
+            const sec = String(s.economic_sector || 'General Sector');
+            const vis = getSubcategoryCardVisual(subName, sec, categoryName);
+            const imgUrl = `${API_BASE}/category_images/${encodeURIComponent(vis.img)}`;
+            const fallbackUrl = `${API_BASE}/business_matrix_bg.jpg`;
+            return `<div class="col-xl-3 col-lg-4 col-md-6">
+                <div class="bm-subcat-card ${isLocked ? 'is-locked' : ''}" data-subcat-name="${escHtml(subName)}" data-locked="${isLocked ? '1' : '0'}" role="button" tabindex="0">
+                    <div class="bm-subcat-card-banner">
+                        <img src="${imgUrl}" alt="${escHtml(subName)}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackUrl}';">
+                        <span class="bm-subcat-scale-badge ${isLocked ? 'is-locked' : ''}">
+                            ${isLocked ? '<i class="fa-solid fa-lock"></i>Locked' : `<i class="fa-solid fa-check-circle"></i>${escHtml(scaleLabel)}`}
+                        </span>
+                        <div class="bm-subcat-card-head">
+                            <div class="bm-subcat-card-icon" style="background: ${vis.grad};"><i class="fa-solid ${vis.icon}"></i></div>
+                            <span class="bm-cat-sector-pill" title="${escHtml(sec)}">${escHtml(sec)}</span>
+                        </div>
+                    </div>
+                    <div class="bm-subcat-card-body">
+                        <h6 class="bm-subcat-card-title">${escHtml(subName)}</h6>
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-2 small">
+                                <span class="text-muted">${isLocked ? 'Subscription Required' : `${escHtml(scaleLabel)} Ideas`}</span>
+                                <span class="fw-bold ${isLocked ? 'text-warning' : 'text-info'}">${isLocked ? '<i class="fa-solid fa-lock"></i>' : fmtNum(cnt)}</span>
+                            </div>
+                            <div class="bm-cat-card-cta ${isLocked ? 'is-locked' : ''}">
+                                <span>${isLocked ? 'Locked in Plan' : 'View Business Ideas'}</span>
+                                <i class="fa-solid ${isLocked ? 'fa-lock' : 'fa-arrow-right'}"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+
+        grid.querySelectorAll('.bm-subcat-card').forEach(card => {
+            const onClick = () => {
+                const subName = card.getAttribute('data-subcat-name');
+                const locked = card.getAttribute('data-locked') === '1';
+                if (!subName) return;
+                if (locked) {
+                    showSubscriptionLockModal('subcategory', subName);
+                    return;
+                }
+                if (isOut) {
+                    openOutCategoryInExplorer(categoryName, subName);
+                } else {
+                    openIndiaCategoryInExplorer(categoryName, subName);
+                }
+            };
+            card.addEventListener('click', onClick);
+            card.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onClick();
+                }
+            });
+        });
+    }
+
+    async function openCategorySubcategoryCards(prefix, categoryName) {
+        if (!categoryName) return;
+        const catsWrap = document.getElementById(`${prefix}-cats-view-wrap`);
+        const subWrap = document.getElementById(`${prefix}-subcats-view-wrap`);
+        const grid = document.getElementById(`${prefix}-subcat-cards-grid`);
+        const titleEl = document.getElementById(`${prefix}-subcat-active-title`);
+        const searchEl = document.getElementById(`${prefix}-subcat-card-search`);
+        if (searchEl) searchEl.value = '';
+        if (catsWrap) catsWrap.style.display = 'none';
+        if (subWrap) subWrap.style.display = 'block';
+        if (titleEl) titleEl.textContent = categoryName;
+        if (grid) {
+            grid.innerHTML = `<div class="col-12 text-center text-muted py-5">
+                <span class="spinner-border spinner-border-sm text-primary me-2"></span>Loading subcategories for ${escHtml(categoryName)}...
+            </div>`;
+        }
+
+        const isOut = prefix === 'out';
+        if (isOut) state.outActiveCategory = categoryName;
+        else state.indiaActiveCategory = categoryName;
+
+        const endpoint = isOut ? '/api/international/subcategories' : '/api/india/subcategories';
+        try {
+            const res = await apiJson(`${endpoint}?category=${encodeURIComponent(categoryName)}&include_locked=1&limit=5000`);
+            const items = res.subcategories || [];
+            if (isOut) state.outActiveSubcats = items;
+            else state.indiaActiveSubcats = items;
+            renderSubcategoryCardsList(prefix, categoryName);
+        } catch (err) {
+            if (err && err.status === 403) {
+                closeCategorySubcategoriesView(prefix);
+                return;
+            }
+            if (grid) {
+                grid.innerHTML = `<div class="col-12 text-center text-danger py-4">${escHtml(err.message || 'Failed to load subcategories.')}</div>`;
+            }
+        }
+    }
+
+    function renderIndiaCategoryCards() {
+        closeCategorySubcategoriesView('india');
+        return renderCategoryCardsGrid({
+            gridId: 'india-category-cards-grid',
+            countId: 'india-cat-cards-count',
+            subId: 'india-cat-cards-sub',
+            searchId: 'india-cat-card-search',
+            sectorId: 'india-cat-card-sector',
+            sortId: 'india-cat-card-sort',
+            scopeLabel: 'Indian',
+            getCategories: () => state.ovAllCategories,
+            loadCategories: async () => {
+                const res = await apiJson('/api/india/categories?include_locked=1');
+                state.ovAllCategories = res.categories || [];
+                const secSet = Array.from(new Set(state.ovAllCategories.map(c => c.economic_sector).filter(Boolean))).sort();
+                populateSelect('india-cat-card-sector', secSet, 'All Sectors', 'All');
+                return state.ovAllCategories;
+            },
+            onOpen: categoryName => openCategorySubcategoryCards('india', categoryName),
+        });
+    }
+
+    function renderOutCategoryCards() {
+        closeCategorySubcategoriesView('out');
+        return renderCategoryCardsGrid({
+            gridId: 'out-category-cards-grid',
+            countId: 'out-cat-cards-count',
+            subId: 'out-cat-cards-sub',
+            searchId: 'out-cat-card-search',
+            sectorId: 'out-cat-card-sector',
+            sortId: 'out-cat-card-sort',
+            scopeLabel: 'Global',
+            getCategories: () => state.outAllCategories,
+            loadCategories: async () => {
+                const res = await apiJson('/api/international/categories?only_active=true&include_locked=1');
+                const normalized = (res.categories || [])
+                    .map(normalizeOutCategoryCardItem)
+                    .filter(c => c.total_ideas > 0 || c.locked);
+                state.outAllCategories = normalized;
+                const secSet = Array.from(new Set(normalized.map(c => c.economic_sector).filter(Boolean))).sort();
+                populateSelect('out-cat-card-sector', secSet, 'All Sectors', 'All');
+                return state.outAllCategories;
+            },
+            onOpen: categoryName => openCategorySubcategoryCards('out', categoryName),
+        });
+    }
+
+    async function openIndiaCategoryInExplorer(categoryName, subcategoryName = null) {
+        if (!categoryName) return;
+        if (typeof window.switchSection === 'function' && window.currentSection !== 'india') {
+            window.switchSection('india');
+        }
+        state.indiaPage = 1;
+        const secEl = document.getElementById('explorer-filter-sector');
+        if (secEl && secEl.value !== 'All') {
+            secEl.value = 'All';
+            await reloadIndiaCategoriesForSector('All');
+        }
+        if (indiaExplorerCatPicker) {
+            indiaExplorerCatPicker.setValue(categoryName, true);
+        }
+        applySubscriptionScaleLocks();
+        if (indiaSubPicker) {
+            await indiaSubPicker.resetOnTaxonomyChange();
+            if (subcategoryName) {
+                indiaSubPicker.setValue(subcategoryName, true);
+            }
+        }
+        state.skipNextPageShow = 'page2';
+        if (typeof window.showPage === 'function') {
+            window.showPage('page2');
+        }
+        refreshIndiaExplorer(1, { fromApply: true });
+    }
+
+    async function openOutCategoryInExplorer(categoryName, subcategoryName = null) {
+        if (!categoryName) return;
+        if (typeof window.switchSection === 'function' && window.currentSection !== 'out_of_india') {
+            window.switchSection('out_of_india');
+        }
+        state.outPage = 1;
+        const secEl = document.getElementById('out-explorer-filter-sector');
+        if (secEl && secEl.value !== 'All') {
+            secEl.value = 'All';
+            await reloadOutCategoriesForSector('All');
+        }
+        if (outExplorerCatPicker) {
+            outExplorerCatPicker.setValue(categoryName, true);
+        }
+        applySubscriptionScaleLocks();
+        if (outSubPicker) {
+            await outSubPicker.resetOnTaxonomyChange();
+            if (subcategoryName) {
+                outSubPicker.setValue(subcategoryName, true);
+            }
+        }
+        state.skipNextPageShow = 'page_out_explorer';
+        if (typeof window.showPage === 'function') {
+            window.showPage('page_out_explorer');
+        }
+        refreshOutExplorer(1, { fromApply: true });
+    }
+
+    function getOverviewFilterState() {
+        const sector = document.getElementById('ov-filter-sector')?.value || 'All';
+        const category = document.getElementById('ov-filter-category')?.value || 'All';
+        const subcategory = document.getElementById('ov-filter-subcategory')?.value || 'All';
+        const scale = document.getElementById('ov-filter-scale')?.value || 'All';
+        const investment = document.getElementById('ov-filter-investment')?.value || '';
+        const location = document.getElementById('ov-filter-location')?.value || 'All';
+        const search = (document.getElementById('ov-table-search')?.value || '').trim();
+        const ai = state.ovAi || 'All';
+        const robots = state.ovRobots || 'All';
+        const hasFilters = (
+            sector !== 'All' || category !== 'All' || subcategory !== 'All' ||
+            scale !== 'All' || Boolean(investment) || location !== 'All' ||
+            ai !== 'All' || robots !== 'All' || Boolean(search)
+        );
+        return { sector, category, subcategory, scale, investment, location, search, ai, robots, hasFilters };
+    }
+
+    function buildOverviewQueryParams(ov) {
+        const p = new URLSearchParams();
+        if (ov.sector !== 'All') p.set('sector', ov.sector);
+        if (ov.category !== 'All') p.set('category', ov.category);
+        if (ov.subcategory !== 'All') p.set('subcategory', ov.subcategory);
+        if (ov.scale !== 'All') p.set('scale', ov.scale);
+        if (ov.investment) p.set('investment', ov.investment);
+        if (ov.location !== 'All') p.set('state', ov.location);
+        if (ov.ai !== 'All') p.set('ai', ov.ai);
+        if (ov.robots !== 'All') p.set('robots', ov.robots);
+        if (ov.search) p.set('search', ov.search);
+        return p;
+    }
+
+    async function refreshIndiaOverviewTable(page = 1) {
+        state.ovPage = Math.max(1, Number(page) || 1);
+        const ov = getOverviewFilterState();
+        const params = buildOverviewQueryParams(ov);
+        params.set('limit', String(state.ovPageSize));
+        params.set('offset', String((state.ovPage - 1) * state.ovPageSize));
+        params.set('sort_by', 'id');
+        params.set('sort_dir', 'asc');
+
+        const tbody = document.getElementById('ov-ideas-tbody');
+        if (tbody) {
+            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm text-primary me-2"></span>Loading records...</td></tr>';
+        }
+        try {
+            const data = await apiJson(`/api/india/ideas?${params.toString()}`);
+            const items = data.items || [];
+            const total = Number(data.total || 0);
+            state.ovItems = items;
+            state.ovTotal = total;
+
+            const startIdx = total === 0 ? 0 : (state.ovPage - 1) * state.ovPageSize + 1;
+            const endIdx = Math.min(total, state.ovPage * state.ovPageSize);
+            const showEl = document.getElementById('ov-table-showing');
+            if (showEl) showEl.textContent = `Showing ${fmtNum(startIdx)}-${fmtNum(endIdx)} of ${fmtNum(total)} records`;
+            renderOverviewPagination(total);
+
+            if (!tbody) return;
+            if (!items.length) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No matching business ideas found. Try clearing filters.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = items.map((item, idx) => {
+                const rowNum = startIdx + idx;
+                const name = item.business_name || item.subcategory || 'Business Idea';
+                const invStr = item.investment_required ? String(item.investment_required).split('(')[0].trim() : 'N/A';
+                const loc = item.source_state || item.source_city || item.location || 'India';
+                const isAi = String(item.ai_implementation || '').toLowerCase() === 'yes';
+                const isRob = String(item.robots_used || '').toLowerCase() === 'yes';
+                const aiIcon = isAi
+                    ? '<span class="bm-ov-bool-yes" title="Yes"><i class="fa-solid fa-check"></i></span>'
+                    : '<span class="bm-ov-bool-no" title="No"><i class="fa-solid fa-xmark"></i></span>';
+                const robIcon = isRob
+                    ? '<span class="bm-ov-bool-yes" title="Yes"><i class="fa-solid fa-check"></i></span>'
+                    : '<span class="bm-ov-bool-no" title="No"><i class="fa-solid fa-xmark"></i></span>';
+                return `<tr style="cursor:pointer;" onclick="window.LiveMatrix.openIndiaIdeaModal(${Number(item.id)})">
+                    <td class="text-muted fw-semibold">${fmtNum(rowNum)}</td>
+                    <td class="fw-semibold">${escHtml(name)}</td>
+                    <td>${escHtml(item.economic_sector || '')}</td>
+                    <td>${escHtml(item.category || '')}</td>
+                    <td>${escHtml(item.subcategory || '')}</td>
+                    <td><span class="inv-pill">${escHtml(invStr)}</span></td>
+                    <td>${escHtml(item.scale_of_business || 'Micro')}</td>
+                    <td>${escHtml(loc)}</td>
+                    <td class="text-center">${aiIcon}</td>
+                    <td class="text-center">${robIcon}</td>
+                </tr>`;
+            }).join('');
+        } catch (err) {
+            if (tbody) tbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-3">Failed to load business ideas: ${escHtml(err.message)}</td></tr>`;
+        }
+    }
+
+    function renderOverviewPagination(total) {
+        const box = document.getElementById('ov-table-pagination');
+        if (!box) return;
+        const totalPages = Math.max(1, Math.ceil(total / state.ovPageSize));
+        const cur = Math.min(state.ovPage, totalPages);
+        const start = Math.max(1, cur - 2);
+        const end = Math.min(totalPages, start + 4);
+        const adjStart = Math.max(1, end - 4);
+
+        let html = `<button type="button" class="bm-ov-page-btn" ${cur <= 1 ? 'disabled' : ''} data-ov-page="${cur - 1}"><i class="fa-solid fa-chevron-left"></i></button>`;
+        for (let p = adjStart; p <= end; p++) {
+            html += `<button type="button" class="bm-ov-page-btn ${p === cur ? 'active' : ''}" data-ov-page="${p}">${p}</button>`;
+        }
+        if (end < totalPages) {
+            html += `<span class="px-1 text-muted small">...</span>`;
+            html += `<button type="button" class="bm-ov-page-btn" data-ov-page="${totalPages}">${fmtNum(totalPages)}</button>`;
+        }
+        html += `<button type="button" class="bm-ov-page-btn" ${cur >= totalPages ? 'disabled' : ''} data-ov-page="${cur + 1}"><i class="fa-solid fa-chevron-right"></i></button>`;
+        box.innerHTML = html;
+        box.querySelectorAll('[data-ov-page]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const p = Number(btn.getAttribute('data-ov-page'));
+                if (p >= 1 && p <= totalPages && p !== state.ovPage) {
+                    refreshIndiaOverviewTable(p);
+                }
+            });
+        });
+    }
+
+    async function refreshIndiaOverviewFiltered(resetPage = true) {
+        if (resetPage) state.ovPage = 1;
+        const ov = getOverviewFilterState();
+        if (!ov.hasFilters) {
+            if (state.indiaStats) {
+                applyOverviewStatsSnapshot(state.indiaStats);
+                renderIndiaOverviewChartsLive(state.indiaStats);
+            }
+            await refreshIndiaOverviewTable(state.ovPage);
+            return;
+        }
+
+        const params = buildOverviewQueryParams(ov);
+        params.set('limit', '500');
+        params.set('offset', '0');
+        try {
+            const [sampleData] = await Promise.all([
+                apiJson(`/api/india/ideas?${params.toString()}`),
+                refreshIndiaOverviewTable(state.ovPage),
+            ]);
+            const items = sampleData.items || [];
+            const totalMatched = Number(sampleData.total || items.length);
+            const scaleFactor = items.length > 0 ? totalMatched / items.length : 1;
+
+            const sectorSet = new Set();
+            const catMap = new Map();
+            const subSet = new Set();
+            let micro = 0, small = 0, med = 0, aiYes = 0, robYes = 0;
+
+            items.forEach(r => {
+                if (r.economic_sector) sectorSet.add(r.economic_sector);
+                if (r.subcategory) subSet.add(r.subcategory);
+                const cat = r.category || 'Uncategorized';
+                catMap.set(cat, (catMap.get(cat) || 0) + 1);
+                const sc = String(r.scale_of_business || '').toLowerCase();
+                if (sc.includes('micro')) micro += 1;
+                if (sc.includes('small')) small += 1;
+                if (sc.includes('medium')) med += 1;
+                if (String(r.ai_implementation || '').toLowerCase() === 'yes') aiYes += 1;
+                if (String(r.robots_used || '').toLowerCase() === 'yes') robYes += 1;
+            });
+
+            const sampleLen = items.length || 1;
+            const topCats = Array.from(catMap.entries())
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10)
+                .map(([category, count]) => ({
+                    category,
+                    total: Math.round(count * scaleFactor),
+                }));
+
+            const estMicro = Math.round(micro * scaleFactor);
+            const estSmall = Math.round(small * scaleFactor);
+            const estMed = Math.round(med * scaleFactor);
+            const estAi = Math.round(aiYes * scaleFactor);
+            const estRob = Math.round(robYes * scaleFactor);
+
+            const filteredStats = {
+                total_indian_ideas: totalMatched,
+                total_investment_opportunities: totalMatched,
+                total_economic_sectors: sectorSet.size,
+                total_categories: catMap.size,
+                recently_added_count: state.indiaStats?.recently_added_count || 0,
+                total_subcategories: subSet.size,
+                micro_cnt: estMicro,
+                small_cnt: estSmall,
+                med_cnt: estMed,
+                ai_enabled: estAi,
+                non_ai: Math.max(0, totalMatched - estAi),
+                robots_used: estRob,
+                non_robots: Math.max(0, totalMatched - estRob),
+                ai_pct: items.length ? Number(((aiYes / sampleLen) * 100).toFixed(1)) : 0,
+                robot_pct: items.length ? Number(((robYes / sampleLen) * 100).toFixed(1)) : 0,
+                top_categories: topCats,
+                scales: [
+                    { scale: 'Micro', count: estMicro },
+                    { scale: 'Small', count: estSmall },
+                    { scale: 'Medium', count: estMed },
+                ].filter(s => s.count > 0),
+            };
+            applyOverviewStatsSnapshot(filteredStats);
+            renderIndiaOverviewChartsLive(filteredStats);
+        } catch (err) {
+            console.warn('[LiveMatrix] Filtered overview error:', err);
+        }
+    }
+
+    async function exportOverviewExcel() {
+        const ov = getOverviewFilterState();
+        if (!ov.hasFilters) {
+            window.open(`${API_BASE}/api/india/export`, '_blank');
+            return;
+        }
+        const params = buildOverviewQueryParams(ov);
+        try {
+            const resp = await fetch(`${API_BASE}/api/india/ideas/export?${params.toString()}`, { credentials: 'include' });
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const blob = await resp.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'indian_filtered_business_ideas.xlsx';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            alert(`Failed to export Excel: ${err.message}`);
+        }
+    }
+
+    async function exportOverviewCsv() {
+        const ov = getOverviewFilterState();
+        const params = buildOverviewQueryParams(ov);
+        params.set('limit', '500');
+        params.set('offset', '0');
+        try {
+            const data = await apiJson(`/api/india/ideas?${params.toString()}`);
+            const rows = data.items || [];
+            if (!rows.length) {
+                alert('No records available to export.');
+                return;
+            }
+            const headers = ['ID', 'Business Name', 'Economic Sector', 'Category', 'Subcategory', 'Investment', 'Scale', 'Location', 'AI', 'Robotics'];
+            const csvEscape = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+            const lines = [headers.map(csvEscape).join(',')];
+            rows.forEach(r => {
+                lines.push([
+                    r.sr_no || r.id,
+                    r.business_name || r.subcategory || '',
+                    r.economic_sector || '',
+                    r.category || '',
+                    r.subcategory || '',
+                    String(r.investment_required || '').split('(')[0].trim(),
+                    r.scale_of_business || '',
+                    r.source_state || r.source_city || r.location || 'India',
+                    r.ai_implementation || 'No',
+                    r.robots_used || 'No',
+                ].map(csvEscape).join(','));
+            });
+            const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'business_matrix_ideas.csv';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            alert(`Failed to export CSV: ${err.message}`);
+        }
+    }
+
+    function renderOverviewCategoryBarChart({ canvasId, chartKey, categories, totalIdeas, datasetLabel = 'Business Ideas', emptyLabel = 'No Records' }) {
+        destroyChart(chartKey);
+        const c1 = document.getElementById(canvasId)?.getContext('2d');
+        if (!c1) return;
+        const { text, grid } = chartColors();
+        const top10 = (categories || []).slice(0, 10);
+        const safeTotal = Math.max(1, Number(totalIdeas || top10.reduce((s, x) => s + Number(x.total || 0), 0) || 1));
+
+        const barGrad = c1.createLinearGradient(0, 0, 0, 240);
+        barGrad.addColorStop(0, '#38bdf8');
+        barGrad.addColorStop(0.35, '#2563eb');
+        barGrad.addColorStop(1, '#1d4ed8');
+
+        const barValueLabelsPlugin = {
+            id: `bmBarValueLabels_${chartKey}`,
+            afterDatasetsDraw(chart) {
+                const { ctx } = chart;
+                const meta = chart.getDatasetMeta(0);
+                if (!meta || !meta.data) return;
+                ctx.save();
+                ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+                ctx.fillStyle = text;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                meta.data.forEach((bar, i) => {
+                    const val = Number(chart.data.datasets[0].data[i] || 0);
+                    ctx.fillText(fmtNum(val), bar.x, bar.y - 4);
+                });
+                ctx.restore();
+            },
+        };
+
+        setChart(chartKey, new Chart(c1, {
+            type: 'bar',
+            data: {
+                labels: top10.length
+                    ? top10.map(c => c.category.length > 15 ? c.category.slice(0, 13) + '…' : c.category)
+                    : [emptyLabel],
+                datasets: [{
+                    label: datasetLabel,
+                    data: top10.length ? top10.map(c => Number(c.total || 0)) : [0],
+                    backgroundColor: barGrad,
+                    hoverBackgroundColor: '#60a5fa',
+                    borderRadius: { topLeft: 7, topRight: 7, bottomLeft: 0, bottomRight: 0 },
+                    borderSkipped: false,
+                    maxBarThickness: 44,
+                }],
+            },
+            plugins: [barValueLabelsPlugin],
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: { top: 22 } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(11, 22, 46, 0.96)',
+                        titleColor: '#f8fafc',
+                        bodyColor: '#bae6fd',
+                        borderColor: 'rgba(59, 130, 246, 0.45)',
+                        borderWidth: 1,
+                        padding: 10,
+                        callbacks: {
+                            title(items) {
+                                const idx = items[0]?.dataIndex ?? 0;
+                                return top10[idx]?.category || items[0]?.label || '';
+                            },
+                            label(ctx) {
+                                const val = Number(ctx.raw || 0);
+                                const pct = ((val / safeTotal) * 100).toFixed(1);
+                                return `${fmtNum(val)} Ideas (${pct}%)`;
+                            },
+                        },
                     },
                 },
-            }));
+                scales: {
+                    x: {
+                        ticks: { color: text, font: { size: 10.5, weight: '600' }, maxRotation: 0, autoSkip: false },
+                        grid: { display: false },
+                    },
+                    y: {
+                        ticks: {
+                            color: text,
+                            font: { size: 10.5 },
+                            callback: v => v >= 1000 ? `${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}K` : v,
+                        },
+                        grid: { color: grid },
+                    },
+                },
+            },
+        }));
+    }
+
+    function renderOverviewScaleDonutChart({ canvasId, chartKey, legendId, scales, totalIdeas, centerLabel = 'Total Ideas', labelSuffix = '' }) {
+        destroyChart(chartKey);
+        const c2 = document.getElementById(canvasId)?.getContext('2d');
+        if (!c2) return;
+        const { text } = chartColors();
+        const safeScales = scales || [];
+        const scaleTotal = safeScales.reduce((acc, s) => acc + Number(s.count || 0), 0);
+        const displayTotal = Number(totalIdeas || scaleTotal || 0);
+        const palette = ['#2563eb', '#f59e0b', '#10b981', '#8b5cf6'];
+
+        const centerTextPlugin = {
+            id: `bmDonutCenterText_${chartKey}`,
+            afterDraw(chart) {
+                const { ctx, chartArea } = chart;
+                if (!chartArea) return;
+                const cx = (chartArea.left + chartArea.right) / 2;
+                const cy = (chartArea.top + chartArea.bottom) / 2;
+                ctx.save();
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = text === '#334155' ? '#0f172a' : '#ffffff';
+                ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+                ctx.fillText(fmtNum(displayTotal), cx, cy - 8);
+                ctx.fillStyle = text;
+                ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+                ctx.fillText(centerLabel, cx, cy + 14);
+                ctx.restore();
+            },
+        };
+
+        setChart(chartKey, new Chart(c2, {
+            type: 'doughnut',
+            data: {
+                labels: safeScales.length ? safeScales.map(s => labelSuffix ? `${s.scale} ${labelSuffix}` : s.scale) : ['No Data'],
+                datasets: [{
+                    data: safeScales.length ? safeScales.map(s => Number(s.count || 0)) : [0],
+                    backgroundColor: safeScales.length ? safeScales.map((_, i) => palette[i % palette.length]) : ['#475569'],
+                    borderWidth: 2,
+                    borderColor: text === '#334155' ? '#ffffff' : '#0f1c38',
+                }],
+            },
+            plugins: [centerTextPlugin],
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '68%',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(11, 22, 46, 0.96)',
+                        titleColor: '#f8fafc',
+                        bodyColor: '#bae6fd',
+                        borderColor: 'rgba(59, 130, 246, 0.45)',
+                        borderWidth: 1,
+                    },
+                },
+            },
+        }));
+
+        const legEl = document.getElementById(legendId);
+        if (legEl) {
+            const denom = scaleTotal > 0 ? scaleTotal : 1;
+            legEl.innerHTML = safeScales.length
+                ? safeScales.map((s, i) => {
+                    const cnt = Number(s.count || 0);
+                    const pct = ((cnt / denom) * 100).toFixed(1);
+                    const col = palette[i % palette.length];
+                    return `<div class="bm-ov-scale-item">
+                        <span class="bm-ov-scale-dot" style="background:${col};"></span>
+                        <div class="bm-ov-scale-meta">
+                            <span>${escHtml(labelSuffix ? `${s.scale} ${labelSuffix}` : s.scale)}</span>
+                            <span class="bm-ov-scale-pct">(${pct}%)</span>
+                        </div>
+                    </div>`;
+                }).join('')
+                : '<div class="small text-muted">No scale breakdown</div>';
+        }
+    }
+
+    function renderIndiaOverviewChartsLive(stats) {
+        if (!window.Chart || !stats) return;
+        renderOverviewCategoryBarChart({
+            canvasId: 'chart-top-categories',
+            chartKey: 'topCat',
+            categories: stats.top_categories || [],
+            totalIdeas: stats.total_indian_ideas,
+            datasetLabel: 'Business Ideas',
+        });
+        renderOverviewScaleDonutChart({
+            canvasId: 'chart-scale-distribution',
+            chartKey: 'scaleDist',
+            legendId: 'ov-scale-legend',
+            scales: stats.scales || [],
+            totalIdeas: stats.total_indian_ideas,
+            centerLabel: 'Total Ideas',
+        });
+    }
+
+    async function renderTradeTrendsLineChart({ canvasId, chartKey, rangeSelectId, indiaStats, intlStats }) {
+        const canvas = document.getElementById(canvasId);
+        if (!window.Chart || !canvas) return;
+        const { text, grid } = chartColors();
+        const range = document.getElementById(rangeSelectId)?.value || '5y';
+
+        // Load live snapshots once to enrich the trend baseline
+        if (!state.ovTradeStats) {
+            try {
+                const [intlRes, tradeRes] = await Promise.all([
+                    intlStats ? Promise.resolve(intlStats) : apiJson('/api/international/statistics').catch(() => null),
+                    apiJson('/api/trade/records?limit=200').catch(() => null),
+                ]);
+                state.ovTradeStats = { intl: intlRes, trade: tradeRes };
+            } catch (_e) {}
+        } else if (intlStats && !state.ovTradeStats.intl) {
+            state.ovTradeStats.intl = intlStats;
         }
 
-        destroyChart('scaleDist');
-        const c2 = document.getElementById('chart-scale-distribution')?.getContext('2d');
-        const scales = stats.scales || [];
-        if (c2) {
-            setChart('scaleDist', new Chart(c2, {
-                type: 'doughnut',
-                data: {
-                    labels: scales.map(s => s.scale),
-                    datasets: [{
-                        data: scales.map(s => Number(s.count || 0)),
-                        backgroundColor: ['#2563eb', '#0d9488', '#f59e0b', '#8b5cf6'],
-                    }],
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { position: 'bottom', labels: { color: text } } },
-                },
-            }));
+        const allYears = ['2018', '2019', '2020', '2021', '2022', '2023', '2024'];
+        const allIndia = [9.4, 10.8, 12.1, 15.4, 17.8, 19.2, 21.5];
+        const allGlobal = [15.8, 17.2, 18.5, 20.1, 21.3, 22.6, 24.8];
+
+        const indTotal = Number(indiaStats?.total_indian_ideas || state.indiaStats?.total_indian_ideas || 0);
+        const intlTotal = Number(intlStats?.total_international_ideas || state.ovTradeStats?.intl?.total_international_ideas || 0);
+        if (indTotal > 0 && intlTotal > 0) {
+            const indBoost = Math.min(2.5, Number((indTotal / 20000).toFixed(1)));
+            const glbBoost = Math.min(3.5, Number((intlTotal / 150000).toFixed(1)));
+            allIndia[allIndia.length - 1] = Number((20.5 + indBoost).toFixed(1));
+            allGlobal[allGlobal.length - 1] = Number((23.6 + glbBoost).toFixed(1));
         }
+
+        const count = range === '3y' ? 3 : (range === '7y' ? 7 : 5);
+        const labels = allYears.slice(-count);
+        const indiaData = allIndia.slice(-count);
+        const globalData = allGlobal.slice(-count);
+
+        destroyChart(chartKey);
+        const ctx = canvas.getContext('2d');
+        const pointLabelsPlugin = {
+            id: `bmTradePointLabels_${chartKey}`,
+            afterDatasetsDraw(chart) {
+                const { ctx: c } = chart;
+                c.save();
+                c.font = '700 11px system-ui, -apple-system, sans-serif';
+                c.textAlign = 'center';
+                chart.data.datasets.forEach((ds, dsIdx) => {
+                    const meta = chart.getDatasetMeta(dsIdx);
+                    if (!meta || !meta.data) return;
+                    c.fillStyle = text === '#334155' ? '#0f172a' : '#f8fafc';
+                    meta.data.forEach((pt, idx) => {
+                        const val = ds.data[idx];
+                        const yOff = dsIdx === 1 ? -10 : 16;
+                        c.fillText(String(val), pt.x, pt.y + yOff);
+                    });
+                });
+                c.restore();
+            },
+        };
+
+        setChart(chartKey, new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'India Trade',
+                        data: indiaData,
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.14)',
+                        pointBackgroundColor: '#2563eb',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.5,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6,
+                        borderWidth: 2.5,
+                        tension: 0.25,
+                    },
+                    {
+                        label: 'Global Trade',
+                        data: globalData,
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                        pointBackgroundColor: '#10b981',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 1.5,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6,
+                        borderWidth: 2.5,
+                        tension: 0.25,
+                    },
+                ],
+            },
+            plugins: [pointLabelsPlugin],
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                layout: { padding: { top: 20, bottom: 10, left: 10, right: 16 } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: 'rgba(11, 22, 46, 0.96)',
+                        titleColor: '#f8fafc',
+                        bodyColor: '#bae6fd',
+                        borderColor: 'rgba(59, 130, 246, 0.45)',
+                        borderWidth: 1,
+                    },
+                },
+                scales: {
+                    x: { ticks: { color: text, font: { weight: '600' } }, grid: { display: false } },
+                    y: {
+                        suggestedMin: 5,
+                        suggestedMax: 28,
+                        ticks: { color: text, stepSize: 5 },
+                        grid: { color: grid },
+                    },
+                },
+            },
+        }));
+    }
+
+    function renderIndiaVsGlobalTrendsChart(stats) {
+        return renderTradeTrendsLineChart({
+            canvasId: 'chart-india-global-trends',
+            chartKey: 'indiaGlobalTrends',
+            rangeSelectId: 'ov-trends-range',
+            indiaStats: stats,
+            intlStats: state.outStats,
+        });
+    }
+
+    async function renderLatestIdeaFeaturedCard(cfg) {
+        const nameEl = document.getElementById(cfg.nameId);
+        if (!nameEl) return;
+        let list = (cfg.stats?.recently_added_ideas || []).slice();
+        if (!list.length) {
+            const cached = cfg.getCachedList();
+            if (cached && cached.length) {
+                list = cached;
+            } else {
+                try {
+                    const res = await apiJson(cfg.fallbackEndpoint);
+                    list = res.items || [];
+                } catch (_e) {
+                    list = [];
+                }
+            }
+        }
+        cfg.setCachedList(list);
+        if (!list.length) return;
+
+        let idx = cfg.getIdx();
+        if (typeof cfg.idxOverride === 'number') {
+            idx = (cfg.idxOverride + list.length) % list.length;
+        } else if (idx >= list.length) {
+            idx = 0;
+        }
+        cfg.setIdx(idx);
+
+        const item = list[idx];
+        const vis = getCategoryCardVisual(item.economic_sector, item.category);
+        const imgEl = document.getElementById(cfg.imgId);
+        if (imgEl) {
+            imgEl.src = `${API_BASE}/category_images/${encodeURIComponent(vis.img)}`;
+            imgEl.onerror = () => {
+                imgEl.onerror = null;
+                imgEl.src = `${API_BASE}/business_matrix_bg.jpg`;
+            };
+        }
+        const catEl = document.getElementById(cfg.catId);
+        if (catEl) catEl.textContent = item.category || cfg.defaultCategory;
+        nameEl.textContent = item.business_name || item.subcategory || 'Business Opportunity';
+        const invEl = document.getElementById(cfg.invId);
+        if (invEl) invEl.textContent = cfg.formatInvestment(item);
+        const locEl = document.getElementById(cfg.locId);
+        if (locEl) locEl.textContent = cfg.formatLocation(item);
+        const badgeEl = document.getElementById(cfg.badgeId);
+        if (badgeEl) {
+            const isAi = String(item.ai_implementation || '').toLowerCase() === 'yes';
+            const extra = cfg.getExtraBadge ? cfg.getExtraBadge(item, isAi) : (isAi ? 'High Demand &bull; AI Ready' : 'High Demand');
+            badgeEl.innerHTML = `<i class="fa-solid fa-arrow-trend-up"></i> ${extra}`;
+        }
+        const btnEl = document.getElementById(cfg.viewBtnId);
+        if (btnEl) {
+            btnEl.onclick = () => cfg.onView(Number(item.id));
+        }
+    }
+
+    function renderLatestOverviewIdeaCard(stats, idxOverride = null) {
+        return renderLatestIdeaFeaturedCard({
+            stats,
+            idxOverride,
+            nameId: 'ov-latest-name',
+            imgId: 'ov-latest-img',
+            catId: 'ov-latest-cat',
+            invId: 'ov-latest-inv',
+            locId: 'ov-latest-loc',
+            badgeId: 'ov-latest-badge',
+            viewBtnId: 'ov-latest-view-btn',
+            defaultCategory: 'India Business Idea',
+            fallbackEndpoint: '/api/india/ideas?limit=5&offset=0&sort_by=id&sort_dir=desc',
+            getCachedList: () => state.ovLatestIdeas,
+            setCachedList: list => { state.ovLatestIdeas = list; },
+            getIdx: () => state.ovLatestIdx,
+            setIdx: idx => { state.ovLatestIdx = idx; },
+            formatInvestment: item => (item.investment_required ? String(item.investment_required).split('(')[0].trim() : 'N/A'),
+            formatLocation: item => ([item.source_city, item.source_state].filter(Boolean).join(', ') || item.location || 'India'),
+            onView: id => openIndiaIdeaModal(id),
+        });
+    }
+
+    function renderLatestOutIdeaCard(stats, idxOverride = null) {
+        return renderLatestIdeaFeaturedCard({
+            stats,
+            idxOverride,
+            nameId: 'out-latest-name',
+            imgId: 'out-latest-img',
+            catId: 'out-latest-cat',
+            invId: 'out-latest-inv',
+            locId: 'out-latest-loc',
+            badgeId: 'out-latest-badge',
+            viewBtnId: 'out-latest-view-btn',
+            defaultCategory: 'Global Opportunity',
+            fallbackEndpoint: '/api/international/ideas?limit=5&offset=0&sort_by=id&sort_dir=desc',
+            getCachedList: () => state.outLatestIdeas,
+            setCachedList: list => { state.outLatestIdeas = list; },
+            getIdx: () => state.outLatestIdx,
+            setIdx: idx => { state.outLatestIdx = idx; },
+            formatInvestment: item => {
+                if (item.investment_required_in_india) return String(item.investment_required_in_india).split('(')[0].trim();
+                const orig = [item.original_investment, item.original_currency].filter(Boolean).join(' ').trim();
+                return orig || 'N/A';
+            },
+            formatLocation: item => (item.source_country || item.suitable_indian_locations || 'Global Market'),
+            getExtraBadge: (item, isAi) => {
+                const adapt = String(item.india_adaptation_possibility || '').toLowerCase();
+                if (isAi) return 'High Demand &bull; AI Ready';
+                if (adapt.includes('high')) return 'High India Fit';
+                return 'High Demand';
+            },
+            onView: id => openIntlIdeaModal(id),
+        });
     }
 
     function renderIndiaTechChartsLive(stats) {
@@ -1643,10 +3049,13 @@
             return;
         }
 
+        const effIndiaLimit = (lim.isStandardUser && lim.maxIdeas > 0)
+            ? Math.min(state.indiaPageSize, lim.maxIdeas)
+            : state.indiaPageSize;
         syncTopExportLink('link-export-india-top', '/api/india/export', st.hasFilters, buildIndiaExplorerParams, st);
         const params = buildIndiaExplorerParams(st);
-        params.set('limit', String(state.indiaPageSize));
-        params.set('offset', String((state.indiaPage - 1) * state.indiaPageSize));
+        params.set('limit', String(effIndiaLimit));
+        params.set('offset', String((state.indiaPage - 1) * effIndiaLimit));
 
         const headEl = document.getElementById('explorer-table-heading');
         if (headEl) {
@@ -1674,12 +3083,14 @@
         try {
             const data = await apiJson(`/api/india/ideas?${params.toString()}`);
             const items = data.items || [];
-            const total = Number(data.total || 0);
+            const total = (lim.isStandardUser && lim.maxIdeas > 0)
+                ? Math.min(Number(data.total || 0), lim.maxIdeas)
+                : Number(data.total || 0);
             state.indiaTotal = total;
 
-            const startIdx = total === 0 ? 0 : (state.indiaPage - 1) * state.indiaPageSize + 1;
-            const endIdx = Math.min(total, state.indiaPage * state.indiaPageSize);
-            const totalPages = Math.max(1, Math.ceil(total / state.indiaPageSize));
+            const startIdx = total === 0 ? 0 : (state.indiaPage - 1) * effIndiaLimit + 1;
+            const endIdx = Math.min(total, state.indiaPage * effIndiaLimit);
+            const totalPages = Math.max(1, Math.ceil(total / effIndiaLimit));
 
             const cntEl = document.getElementById('explorer-table-count');
             if (cntEl) {
@@ -1954,6 +3365,17 @@
         }
     }
 
+    function buildIndiaInfraSection(idea) {
+        const req = String(idea.business_requirements || idea.requirement_of_business || '').trim();
+        const desc = String(idea.business_description || '').trim();
+        const area = String(idea.area || '').trim();
+        const parts = [];
+        if (desc && desc !== req) parts.push(desc);
+        if (req) parts.push(req);
+        if (area) parts.push(`Space / Area Required: ${area}`);
+        return parts.join('\n') || 'Standard commercial infrastructure required.';
+    }
+
     async function openIndiaIdeaModal(id) {
         try {
             const idea = await apiJson(`/api/india/ideas/${Number(id)}`);
@@ -1970,7 +3392,7 @@
                 location: [idea.source_city, idea.source_state].filter(Boolean).join(', ') || idea.location || 'India',
                 ai: idea.ai_implementation === 'Yes',
                 robots: idea.robots_used === 'Yes',
-                infra: idea.business_requirements || idea.requirement_of_business || idea.business_description || 'Standard commercial infrastructure required.',
+                infra: buildIndiaInfraSection(idea),
                 capital: idea.capital_investment || 'Fixed & working capital structured per business scale.',
                 finance: idea.source_of_finance || 'Promoter equity & bank term loan.',
                 loans: idea.bank_loan_facilities || 'MSME Term Loan & Working Capital Facility.',
@@ -1979,7 +3401,7 @@
                 docs: idea.documents_required || 'Udyam Registration, PAN, GST, Project Report.',
                 machinery: idea.machinery_equipment || idea.machinery_and_equipment || 'Industry-standard equipment.',
                 rawMaterial: idea.raw_material || idea.raw_material_requirement || 'Domestic supplier raw materials.',
-                skills: idea.skills_required || 'Qualified operational & technical team.',
+                skills: [idea.employment ? `Employment: ${idea.employment}` : '', idea.skills_required || ''].filter(Boolean).join('\n') || 'Qualified operational & technical team.',
             });
         } catch (err) {
             console.error('[LiveMatrix] Open India modal failed:', err);
@@ -2076,6 +3498,31 @@
 
             const sectors = (sectorRes.sectors || []).map(s => s.economic_sector).filter(Boolean);
             populateSelect('out-explorer-filter-sector', sectors, 'All Sectors', 'All');
+            updateLastUpdatedTimestamp('out-last-updated');
+
+            const rawActiveOutCats = (catRes.categories || []).map(normalizeOutCategoryCardItem).filter(c => c.total_ideas > 0);
+            state.outAllCategories = rawActiveOutCats.length
+                ? rawActiveOutCats
+                : (stats.top_categories || []).map(normalizeOutCategoryCardItem);
+            const outCardSecSet = Array.from(new Set(state.outAllCategories.map(c => c.economic_sector).filter(Boolean))).sort();
+            populateSelect('out-cat-card-sector', outCardSecSet, 'All Sectors', 'All');
+
+            const topOutCat = (stats.top_categories || [])[0];
+            const topOutShare = (total > 0 && topOutCat) ? ((Number(topOutCat.total || 0) / total) * 100).toFixed(1) : '0.0';
+            const outInsightSecEl = document.getElementById('out-insight-country');
+            if (outInsightSecEl) {
+                outInsightSecEl.innerHTML = topOutCat
+                    ? `<strong>${escHtml(topOutCat.category)}</strong> leads globally with <strong>${topOutShare}%</strong> share (${fmtNum(topOutCat.total)} ideas)`
+                    : 'Analyzing top international category share...';
+            }
+            const outInsightAiEl = document.getElementById('out-insight-ai');
+            if (outInsightAiEl) {
+                outInsightAiEl.innerHTML = `Global AI adoption in <strong>${aiPct}%</strong> of ideas (${fmtNum(aiCnt)} ideas)`;
+            }
+            const outInsightRobEl = document.getElementById('out-insight-robots');
+            if (outInsightRobEl) {
+                outInsightRobEl.innerHTML = `Global Robotics adoption in <strong>${robPct}%</strong> of ideas (${fmtNum(robCnt)} ideas)`;
+            }
 
             const intlCats = (catRes.categories || [])
                 .filter(c => Number(c.international_ideas_count || 0) > 0 || (stats.top_categories || []).some(tc => tc.category === c.category))
@@ -2161,6 +3608,15 @@
             }
 
             renderOutOverviewChartsLive(stats);
+            renderTradeTrendsLineChart({
+                canvasId: 'chart-out-india-global-trends',
+                chartKey: 'outIndiaGlobalTrends',
+                rangeSelectId: 'out-trends-range',
+                indiaStats: state.indiaStats,
+                intlStats: stats,
+            });
+            renderLatestOutIdeaCard(stats);
+            renderOutCategoryCards();
             renderOutTechChartsLive(stats);
             if (!getOutExplorerState().hasFilters) {
                 renderOutFilterPrompt(false);
@@ -2178,40 +3634,23 @@
 
     function renderOutOverviewChartsLive(stats) {
         if (!window.Chart || !stats) return;
-        const { text, grid } = chartColors();
-
-        destroyChart('outCat');
-        const c1 = document.getElementById('chart-out-categories')?.getContext('2d');
-        const cats = (stats.top_categories || []).slice(0, 12);
-        if (c1) {
-            setChart('outCat', new Chart(c1, {
-                type: 'bar',
-                data: {
-                    labels: cats.length ? cats.map(c => c.category.length > 22 ? c.category.slice(0, 19) + '...' : c.category) : ['No Records'],
-                    datasets: [{ label: 'Global Opportunities (MySQL)', data: cats.length ? cats.map(c => Number(c.total || 0)) : [0], backgroundColor: '#2563eb', borderRadius: 6 }],
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: { x: { ticks: { color: text, font: { size: 9 } }, grid: { display: false } }, y: { ticks: { color: text }, grid: { color: grid } } },
-                },
-            }));
-        }
-
-        destroyChart('outScale');
-        const c2 = document.getElementById('chart-out-scale')?.getContext('2d');
-        const scales = stats.scales || [];
-        if (c2) {
-            setChart('outScale', new Chart(c2, {
-                type: 'doughnut',
-                data: {
-                    labels: scales.length ? scales.map(s => `${s.scale} Adaptation`) : ['No Data'],
-                    datasets: [{ data: scales.length ? scales.map(s => Number(s.count || 0)) : [0], backgroundColor: ['#10b981', '#2563eb', '#f59e0b', '#8b5cf6'] }],
-                },
-                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: text } } } },
-            }));
-        }
+        renderOverviewCategoryBarChart({
+            canvasId: 'chart-out-categories',
+            chartKey: 'outCat',
+            categories: stats.top_categories || [],
+            totalIdeas: stats.total_international_ideas,
+            datasetLabel: 'Global Opportunities',
+            emptyLabel: 'No Records',
+        });
+        renderOverviewScaleDonutChart({
+            canvasId: 'chart-out-scale',
+            chartKey: 'outScale',
+            legendId: 'out-scale-legend',
+            scales: stats.scales || [],
+            totalIdeas: stats.total_international_ideas,
+            centerLabel: 'Global Ideas',
+            labelSuffix: 'Adaptation',
+        });
     }
 
     function renderOutTechChartsLive(stats) {
@@ -2337,10 +3776,13 @@
             return;
         }
 
+        const effOutLimit = (lim.isStandardUser && lim.maxIdeas > 0)
+            ? Math.min(state.outPageSize, lim.maxIdeas)
+            : state.outPageSize;
         syncTopExportLink('link-export-out-top', '/api/international/export', st.hasFilters, buildOutExplorerParams, st);
         const params = buildOutExplorerParams(st);
-        params.set('limit', String(state.outPageSize));
-        params.set('offset', String((state.outPage - 1) * state.outPageSize));
+        params.set('limit', String(effOutLimit));
+        params.set('offset', String((state.outPage - 1) * effOutLimit));
 
         const headEl = document.getElementById('out-explorer-table-heading');
         if (headEl) {
@@ -2368,12 +3810,14 @@
         try {
             const data = await apiJson(`/api/international/ideas?${params.toString()}`);
             const items = data.items || [];
-            const total = Number(data.total || 0);
+            const total = (lim.isStandardUser && lim.maxIdeas > 0)
+                ? Math.min(Number(data.total || 0), lim.maxIdeas)
+                : Number(data.total || 0);
             state.outTotal = total;
 
-            const startIdx = total === 0 ? 0 : (state.outPage - 1) * state.outPageSize + 1;
-            const endIdx = Math.min(total, state.outPage * state.outPageSize);
-            const totalPages = Math.max(1, Math.ceil(total / state.outPageSize));
+            const startIdx = total === 0 ? 0 : (state.outPage - 1) * effOutLimit + 1;
+            const endIdx = Math.min(total, state.outPage * effOutLimit);
+            const totalPages = Math.max(1, Math.ceil(total / effOutLimit));
 
             const cntEl = document.getElementById('out-explorer-table-count');
             if (cntEl) {
@@ -2489,21 +3933,24 @@
 
     async function refreshOutSchemes() {
         const category = document.getElementById('out-gov-filter-category')?.value || 'All';
+        const scale = document.getElementById('out-gov-filter-scale')?.value || 'All';
         const params = new URLSearchParams({ limit: '50', offset: '0' });
         if (category !== 'All') params.set('category', category);
+        if (scale !== 'All') params.set('scale', scale);
 
         const tbody = document.getElementById('out-gov-table-ideas-body');
         try {
             const data = await apiJson(`/api/international/ideas?${params.toString()}`);
             const items = data.items || [];
+            const total = Number(data.total || items.length);
             const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
 
             const sample = items[0] || {};
-            setText('out-gov-card-policy', `Make in India Localization: ${sample.required_changes_for_india || 'PLI, RoDTEP & Export Incentives'}`);
-            setText('out-gov-card-subsidy', `Market Demand: ${sample.indian_market_potential || 'High Domestic & Export Substitution Potential'}`);
-            setText('out-gov-card-loan', 'EXIM Bank Overseas & Indian Bank Term Facilities');
-            setText('out-gov-card-docs', 'IEC Code, FEMA/RBI Compliance, BIS Standards, GST & Udyam');
-            setText('out-gov-table-count', `Showing ${items.length} of ${fmtNum(data.total || items.length)} MySQL international records`);
+            setText('out-gov-card-policy', `Make in India & Localization: ${sample.required_changes_for_india || 'PLI, RoDTEP & Export Incentives'}`);
+            setText('out-gov-card-subsidy', `Market Support & Potential: ${sample.indian_market_potential || 'High Domestic & Export Substitution Potential'}`);
+            setText('out-gov-card-loan', 'EXIM Bank Buyer Credit, SIDBI & CGTMSE MSME Term Facilities');
+            setText('out-gov-card-docs', 'IEC Code, FEMA/RBI Compliance, BIS Standards, GST & Udyam Registration');
+            setText('out-gov-table-count', `Showing top ${items.length} of ${fmtNum(total)} MySQL records for "${category}" (${scale})`);
 
             if (!tbody) return;
             if (!items.length) {
@@ -2989,24 +4436,49 @@
         updateDprPrintPageVisibility();
     }
 
+    function mountDprSheetsForPrint(singleOnly = false, targetPageNo = null) {
+        const mount = document.getElementById('bm-dpr-print-mount');
+        const container = document.getElementById('dpr-print-pages-container');
+        if (!mount || !container) return;
+        renderDprPrintPages();
+        mount.innerHTML = '';
+        const sheets = Array.from(container.querySelectorAll('.bm-dpr-sheet'));
+        const pageNum = Number(targetPageNo || state.dprPrintPage || 1);
+        const chosen = singleOnly
+            ? sheets.filter((_, idx) => (idx + 1) === pageNum)
+            : sheets;
+        chosen.forEach(sheet => {
+            const clone = sheet.cloneNode(true);
+            clone.style.display = 'block';
+            clone.querySelectorAll('.bm-dpr-no-print').forEach(el => el.remove());
+            mount.appendChild(clone);
+        });
+    }
+
+    function clearDprPrintMount() {
+        const mount = document.getElementById('bm-dpr-print-mount');
+        if (mount) mount.innerHTML = '';
+        document.body.classList.remove('bm-printing-dpr');
+    }
+
     function printSingleDprPage(pageNum) {
         const prevWrap = document.getElementById('dpr-print-preview-wrap');
         if (!prevWrap) {
             window.print();
             return;
         }
-        renderDprPrintPages();
         state.dprPrintPage = Number(pageNum || state.dprPrintPage || 1);
         updateDprPrintPageVisibility();
+        mountDprSheetsForPrint(true, state.dprPrintPage);
         prevWrap.classList.add('bm-print-single-mode');
         document.body.classList.add('bm-printing-dpr');
         const cleanup = () => {
             prevWrap.classList.remove('bm-print-single-mode');
-            document.body.classList.remove('bm-printing-dpr');
+            clearDprPrintMount();
             window.removeEventListener('afterprint', cleanup);
         };
         window.addEventListener('afterprint', cleanup);
-        window.print();
+        window.requestAnimationFrame(() => window.print());
     }
 
     function printCurrentDprPage() {
@@ -3016,16 +4488,16 @@
     function printAllDprPages() {
         const prevWrap = document.getElementById('dpr-print-preview-wrap');
         if (prevWrap) {
-            renderDprPrintPages();
             prevWrap.classList.remove('bm-print-single-mode');
         }
+        mountDprSheetsForPrint(false);
         document.body.classList.add('bm-printing-dpr');
         const cleanup = () => {
-            document.body.classList.remove('bm-printing-dpr');
+            clearDprPrintMount();
             window.removeEventListener('afterprint', cleanup);
         };
         window.addEventListener('afterprint', cleanup);
-        window.print();
+        window.requestAnimationFrame(() => window.print());
     }
 
     function printActiveWorkspace() {
@@ -3033,25 +4505,27 @@
         if (bpModal && bpModal.classList.contains('show')) {
             return printAllDprPages();
         }
-        document.body.classList.remove('bm-printing-dpr');
-        window.print();
+        clearDprPrintMount();
+        window.requestAnimationFrame(() => window.print());
     }
 
     if (typeof window !== 'undefined') {
         window.addEventListener('beforeprint', () => {
             const bpModal = document.getElementById('blueprintModal');
             if (bpModal && bpModal.classList.contains('show')) {
-                document.body.classList.add('bm-printing-dpr');
+                const mount = document.getElementById('bm-dpr-print-mount');
                 const prevWrap = document.getElementById('dpr-print-preview-wrap');
-                if (prevWrap && !document.querySelector('#dpr-print-pages-container .bm-dpr-sheet')) {
-                    renderDprPrintPages();
+                const isSingle = Boolean(prevWrap && prevWrap.classList.contains('bm-print-single-mode'));
+                if (mount && !mount.children.length) {
+                    mountDprSheetsForPrint(isSingle, state.dprPrintPage);
                 }
+                document.body.classList.add('bm-printing-dpr');
             } else {
-                document.body.classList.remove('bm-printing-dpr');
+                clearDprPrintMount();
             }
         });
         window.addEventListener('afterprint', () => {
-            document.body.classList.remove('bm-printing-dpr');
+            clearDprPrintMount();
         });
     }
 
@@ -5038,8 +6512,11 @@
             if (typeof window.switchSection === 'function' && window.currentSection !== 'out_of_india') {
                 window.switchSection('out_of_india');
             }
-            if (typeof window.showPage === 'function') window.showPage('page_out_subcategories');
-            outSubSection.openSubcategory(category, subcategory);
+            if (typeof window.showPage === 'function') window.showPage('page_out_explorer');
+            if (outExplorerCatPicker && category) outExplorerCatPicker.setValue(category, true);
+            const searchEl = document.getElementById('out-explorer-search');
+            if (searchEl) searchEl.value = subcategory || '';
+            refreshOutExplorer(1, { fromApply: true });
         } else {
             if (typeof window.switchSection === 'function' && window.currentSection !== 'india') {
                 window.switchSection('india');
@@ -5107,6 +6584,7 @@
 
         await reloadIndiaCategoriesForSector('All');
         indiaExplorerCatPicker.setValue('All', true);
+        applySubscriptionScaleLocks();
         await indiaSubPicker.resetOnTaxonomyChange();
         await refreshIndiaExplorer(1);
     }
@@ -5133,6 +6611,7 @@
 
         await reloadOutCategoriesForSector('All');
         outExplorerCatPicker.setValue('All', true);
+        applySubscriptionScaleLocks();
         await outSubPicker.resetOnTaxonomyChange();
         await refreshOutExplorer(1);
     }
@@ -5178,26 +6657,31 @@
     // =========================================================================
     function onPageShow(pageId) {
         if (!state.booted) return;
-        if (pageId === 'page1' || pageId === 'page5') {
+        if (state.skipNextPageShow === pageId) {
+            state.skipNextPageShow = null;
+            return;
+        }
+        state.skipNextPageShow = null;
+        if (pageId === 'page1') {
             refreshIndiaDashboard();
         } else if (pageId === 'page2') {
             refreshIndiaExplorer(state.indiaPage);
+        } else if (pageId === 'page_india_categories') {
+            renderIndiaCategoryCards();
         } else if (pageId === 'page3') {
             refreshIndiaFinancials();
         } else if (pageId === 'page4') {
             refreshIndiaSchemes();
         } else if (pageId === 'page_out_overview' || pageId === 'page_out_tech') {
             refreshOutDashboard();
+        } else if (pageId === 'page_out_categories') {
+            renderOutCategoryCards();
         } else if (pageId === 'page_out_explorer') {
             refreshOutExplorer(state.outPage);
         } else if (pageId === 'page_out_investment') {
             refreshOutFinancials();
         } else if (pageId === 'page_out_schemes') {
             refreshOutSchemes();
-        } else if (pageId === 'page_out_operations') {
-            refreshOutLocationOps();
-        } else if (pageId === 'page_out_subcategories') {
-            outSubSection.ensureLoaded();
         } else if (pageId === 'page_compare_categories') {
             ensureCompareCategoriesInit();
         } else if (pageId === 'page_compare_subcategories') {
@@ -5207,7 +6691,238 @@
         }
     }
 
+    function bindBannerForwardDrag(bannerId, shipId, planeId) {
+        const banner = document.getElementById(bannerId);
+        if (!banner) return;
+        [shipId, planeId].forEach(elId => {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            const isPlaneForwardOnly = elId === planeId;
+            const isShipForwardOnly = elId === shipId;
+            let dragging = false;
+            let startX = 0, startY = 0, baseLeft = 0, baseTop = 0, forwardBoundLeft = 0;
+
+            el.addEventListener('pointerdown', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragging = true;
+                el.classList.add('is-dragging');
+                el.style.animation = 'none';
+                const bRect = banner.getBoundingClientRect();
+                const eRect = el.getBoundingClientRect();
+                baseLeft = eRect.left - bRect.left;
+                baseTop = eRect.top - bRect.top;
+                forwardBoundLeft = baseLeft;
+                el.style.left = `${baseLeft}px`;
+                el.style.top = `${baseTop}px`;
+                el.style.transform = 'none';
+                startX = e.clientX;
+                startY = e.clientY;
+                el.setPointerCapture?.(e.pointerId);
+            });
+
+            el.addEventListener('pointermove', e => {
+                if (!dragging) return;
+                const bRect = banner.getBoundingClientRect();
+                const eRect = el.getBoundingClientRect();
+                let nx = Math.max(0, Math.min(bRect.width - eRect.width, baseLeft + (e.clientX - startX)));
+                if (isPlaneForwardOnly) {
+                    // Plane faces left: forward movement only decreases X
+                    nx = Math.min(nx, forwardBoundLeft);
+                    forwardBoundLeft = nx;
+                } else if (isShipForwardOnly) {
+                    // Ship faces right: forward movement only increases X
+                    nx = Math.max(nx, forwardBoundLeft);
+                    forwardBoundLeft = nx;
+                }
+                const ny = Math.max(0, Math.min(bRect.height - eRect.height, baseTop + (e.clientY - startY)));
+                el.style.left = `${nx}px`;
+                el.style.top = `${ny}px`;
+            });
+
+            const stopDrag = e => {
+                if (!dragging) return;
+                dragging = false;
+                el.classList.remove('is-dragging');
+                try { el.releasePointerCapture?.(e.pointerId); } catch (_e) {}
+            };
+            el.addEventListener('pointerup', stopDrag);
+            el.addEventListener('pointercancel', stopDrag);
+
+            el.addEventListener('dblclick', e => {
+                e.stopPropagation();
+                el.style.left = '';
+                el.style.top = '';
+                el.style.transform = '';
+                el.style.animation = '';
+            });
+        });
+    }
+
+    function bindCategoryCardsFilterControls(prefix, renderFn) {
+        const searchEl = document.getElementById(`${prefix}-cat-card-search`);
+        const sectorEl = document.getElementById(`${prefix}-cat-card-sector`);
+        const sortEl = document.getElementById(`${prefix}-cat-card-sort`);
+        const clearEl = document.getElementById(`${prefix}-cat-card-clear`);
+        if (searchEl) searchEl.addEventListener('input', () => renderFn());
+        if (sectorEl) sectorEl.addEventListener('change', () => renderFn());
+        if (sortEl) sortEl.addEventListener('change', () => renderFn());
+        if (clearEl) {
+            clearEl.addEventListener('click', () => {
+                if (searchEl) searchEl.value = '';
+                if (sectorEl) sectorEl.value = 'All';
+                if (sortEl) sortEl.value = 'ideas_desc';
+                renderFn();
+            });
+        }
+    }
+
+    function bindOverviewFilterEvents() {
+        const secEl = document.getElementById('ov-filter-sector');
+        const catEl = document.getElementById('ov-filter-category');
+        const subEl = document.getElementById('ov-filter-subcategory');
+        const scaleEl = document.getElementById('ov-filter-scale');
+        const invEl = document.getElementById('ov-filter-investment');
+        const locEl = document.getElementById('ov-filter-location');
+        const searchEl = document.getElementById('ov-table-search');
+
+        if (secEl) {
+            secEl.addEventListener('change', () => {
+                const sec = secEl.value;
+                const cats = (state.ovAllCategories || [])
+                    .filter(c => sec === 'All' || c.economic_sector === sec)
+                    .map(c => ({ value: c.category, label: `${c.category} (${fmtNum(c.total_ideas)})` }));
+                populateSelect('ov-filter-category', cats, 'All Categories', 'All');
+                const subs = (state.ovAllSubcategories || [])
+                    .filter(s => sec === 'All' || s.economic_sector === sec)
+                    .map(s => ({ value: s.subcategory, label: `${s.subcategory} (${fmtNum(s.total_ideas)})` }));
+                populateSelect('ov-filter-subcategory', subs, 'All Subcategories', 'All');
+                refreshIndiaOverviewFiltered(true);
+            });
+        }
+        if (catEl) {
+            catEl.addEventListener('change', () => {
+                const cat = catEl.value;
+                const sec = secEl?.value || 'All';
+                const subs = (state.ovAllSubcategories || [])
+                    .filter(s => (sec === 'All' || s.economic_sector === sec) && (cat === 'All' || s.category === cat))
+                    .map(s => ({ value: s.subcategory, label: `${s.subcategory} (${fmtNum(s.total_ideas)})` }));
+                populateSelect('ov-filter-subcategory', subs, 'All Subcategories', 'All');
+                refreshIndiaOverviewFiltered(true);
+            });
+        }
+        [subEl, scaleEl, invEl, locEl].forEach(el => {
+            if (el) el.addEventListener('change', () => refreshIndiaOverviewFiltered(true));
+        });
+
+        document.querySelectorAll('[data-ov-ai]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const val = btn.getAttribute('data-ov-ai');
+                state.ovAi = (state.ovAi === val) ? 'All' : val;
+                document.querySelectorAll('[data-ov-ai]').forEach(b => b.classList.toggle('is-active', b.getAttribute('data-ov-ai') === state.ovAi));
+                refreshIndiaOverviewFiltered(true);
+            });
+        });
+        document.querySelectorAll('[data-ov-robots]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const val = btn.getAttribute('data-ov-robots');
+                state.ovRobots = (state.ovRobots === val) ? 'All' : val;
+                document.querySelectorAll('[data-ov-robots]').forEach(b => b.classList.toggle('is-active', b.getAttribute('data-ov-robots') === state.ovRobots));
+                refreshIndiaOverviewFiltered(true);
+            });
+        });
+
+        document.getElementById('ov-btn-clear-filters')?.addEventListener('click', () => {
+            if (secEl) secEl.value = 'All';
+            if (catEl) {
+                const cats = (state.ovAllCategories || []).map(c => ({ value: c.category, label: `${c.category} (${fmtNum(c.total_ideas)})` }));
+                populateSelect('ov-filter-category', cats, 'All Categories', 'All');
+                catEl.value = 'All';
+            }
+            if (subEl) {
+                const subs = (state.ovAllSubcategories || []).map(s => ({ value: s.subcategory, label: `${s.subcategory} (${fmtNum(s.total_ideas)})` }));
+                populateSelect('ov-filter-subcategory', subs, 'All Subcategories', 'All');
+                subEl.value = 'All';
+            }
+            if (scaleEl && !scaleEl.disabled) scaleEl.value = 'All';
+            if (invEl) invEl.value = '';
+            if (locEl) locEl.value = 'All';
+            if (searchEl) searchEl.value = '';
+            state.ovAi = 'All';
+            state.ovRobots = 'All';
+            document.querySelectorAll('[data-ov-ai], [data-ov-robots]').forEach(b => b.classList.remove('is-active'));
+            refreshIndiaOverviewFiltered(true);
+        });
+
+        document.getElementById('btn-india-overview-refresh')?.addEventListener('click', () => {
+            refreshIndiaDashboard();
+        });
+
+        if (searchEl) {
+            searchEl.addEventListener('input', () => {
+                clearTimeout(state.ovFilterTimer);
+                state.ovFilterTimer = setTimeout(() => refreshIndiaOverviewFiltered(true), 260);
+            });
+        }
+
+        document.getElementById('ov-btn-export-excel')?.addEventListener('click', exportOverviewExcel);
+        document.getElementById('ov-btn-export-csv')?.addEventListener('click', exportOverviewCsv);
+        document.getElementById('ov-btn-export-pdf')?.addEventListener('click', () => printActiveWorkspace());
+
+        bindBannerForwardDrag('india-overview-top-banner', 'bm-banner-ship', 'bm-banner-plane');
+        bindBannerForwardDrag('out-overview-top-banner', 'bm-out-banner-ship', 'bm-out-banner-plane');
+
+        document.getElementById('ov-trends-range')?.addEventListener('change', () => {
+            renderIndiaVsGlobalTrendsChart(state.indiaStats);
+        });
+        document.getElementById('ov-latest-prev')?.addEventListener('click', () => {
+            renderLatestOverviewIdeaCard(state.indiaStats, state.ovLatestIdx - 1);
+        });
+        document.getElementById('ov-latest-next')?.addEventListener('click', () => {
+            renderLatestOverviewIdeaCard(state.indiaStats, state.ovLatestIdx + 1);
+        });
+
+        document.getElementById('btn-out-overview-refresh')?.addEventListener('click', () => {
+            refreshOutDashboard();
+        });
+        document.getElementById('out-trends-range')?.addEventListener('change', () => {
+            renderTradeTrendsLineChart({
+                canvasId: 'chart-out-india-global-trends',
+                chartKey: 'outIndiaGlobalTrends',
+                rangeSelectId: 'out-trends-range',
+                indiaStats: state.indiaStats,
+                intlStats: state.outStats,
+            });
+        });
+        document.getElementById('out-latest-prev')?.addEventListener('click', () => {
+            renderLatestOutIdeaCard(state.outStats, state.outLatestIdx - 1);
+        });
+        document.getElementById('out-latest-next')?.addEventListener('click', () => {
+            renderLatestOutIdeaCard(state.outStats, state.outLatestIdx + 1);
+        });
+
+        bindCategoryCardsFilterControls('india', renderIndiaCategoryCards);
+        bindCategoryCardsFilterControls('out', renderOutCategoryCards);
+        document.getElementById('india-subcat-back-btn')?.addEventListener('click', () => closeCategorySubcategoriesView('india'));
+        document.getElementById('out-subcat-back-btn')?.addEventListener('click', () => closeCategorySubcategoriesView('out'));
+        document.getElementById('india-subcat-card-search')?.addEventListener('input', () => {
+            if (state.indiaActiveCategory) renderSubcategoryCardsList('india', state.indiaActiveCategory);
+        });
+        document.getElementById('out-subcat-card-search')?.addEventListener('input', () => {
+            if (state.outActiveCategory) renderSubcategoryCardsList('out', state.outActiveCategory);
+        });
+        document.getElementById('bm-lock-view-plan-btn')?.addEventListener('click', () => {
+            const modalEl = document.getElementById('bmSubscriptionLockModal');
+            if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+                window.bootstrap.Modal.getInstance(modalEl)?.hide();
+            }
+            if (typeof window.switchSection === 'function') window.switchSection('account');
+            if (typeof window.showPage === 'function') window.showPage('page_user_subscription');
+        });
+    }
+
     function bindFilterListeners() {
+        bindOverviewFilterEvents();
         indiaExplorerCatPicker.bindEvents();
         outExplorerCatPicker.bindEvents();
         indiaSubsecCatPicker.bindEvents();
@@ -5572,14 +7287,20 @@
         applyAutomationScopeLocks();
         compareState.catCache.india = null;
         compareState.catCache.international = null;
+        closeCategorySubcategoriesView('india');
+        closeCategorySubcategoriesView('out');
         const lim = getUserSubscriptionLimits();
         if (lim.isSubscriptionActive) {
             if (lim.allowedSection !== 'international') {
+                state.ovAllCategories = [];
                 refreshIndiaDashboard();
+                indiaSubPicker.resetOnTaxonomyChange?.();
                 refreshIndiaExplorer(1);
             }
             if (lim.allowedSection !== 'indian') {
+                state.outAllCategories = [];
                 refreshOutDashboard();
+                outSubPicker.resetOnTaxonomyChange?.();
                 refreshOutExplorer(1);
             }
         }
@@ -5596,11 +7317,15 @@
         const lim = getUserSubscriptionLimits();
         if (lim.isSubscriptionActive) {
             if (lim.allowedSection !== 'international') {
+                state.ovAllCategories = [];
                 refreshIndiaDashboard();
+                indiaSubPicker.reload();
                 refreshIndiaExplorer(1);
             }
             if (lim.allowedSection !== 'indian') {
+                state.outAllCategories = [];
                 refreshOutDashboard();
+                outSubPicker.reload();
                 refreshOutExplorer(1);
             }
         }
@@ -5632,6 +7357,8 @@
         onPageShow,
         refreshIndiaDashboard,
         refreshIndiaExplorer,
+        renderIndiaCategoryCards,
+        openIndiaCategoryInExplorer,
         clearIndiaFilters,
         refreshIndiaFinancials,
         refreshIndiaSchemes,
@@ -5641,6 +7368,8 @@
         nextIndiaPage: () => refreshIndiaExplorer(state.indiaPage + 1),
         refreshOutDashboard,
         refreshOutExplorer,
+        renderOutCategoryCards,
+        openOutCategoryInExplorer,
         clearOutFilters,
         refreshOutFinancials,
         refreshOutSchemes,

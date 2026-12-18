@@ -31,28 +31,210 @@ from database.integrated_db import IntegratedMatrixRepository
 from database.international_db import InternationalDatabaseManager
 
 
+def resolve_subscription_acl(
+    auth_repo: Optional[AuthRepository],
+    user: Optional[Dict[str, Any]],
+    section: str = "india",
+    repo: Optional[IntegratedMatrixRepository] = None,
+    intl_db: Optional[InternationalDatabaseManager] = None,
+) -> Dict[str, Any]:
+    """Compute category, (category, subcategory) pair, and scale ACLs for a user in a section."""
+    sec_norm = "international" if str(section or "").strip().lower() in {"international", "global", "out_of_india"} else "india"
+    unrestricted: Dict[str, Any] = {
+        "restricted": False,
+        "section": sec_norm,
+        "allowed_scale": "All",
+        "max_ideas": 0,
+        "allowed_section": "all",
+        "allowed_categories": None,
+        "allowed_pairs": None,
+        "allowed_cat_set": set(),
+        "allowed_pair_set": set(),
+        "raw_allowed_categories": [],
+        "raw_allowed_subcategories": [],
+    }
+    if auth_repo is None or user is None or user.get("role") != "user" or int(user.get("id") or 0) <= 0:
+        return unrestricted
+
+    sub = auth_repo.get_subscription(int(user["id"]))
+    allowed_scale = str(sub.get("allowed_scale") or "All").strip() or "All"
+    max_ideas = max(0, int(sub.get("max_ideas") or 0))
+    allowed_section = str(sub.get("allowed_section") or "all").strip().lower() or "all"
+    raw_cats = [str(c or "").strip() for c in (sub.get("allowed_categories") or []) if str(c or "").strip()]
+    raw_subs = list(sub.get("allowed_subcategories") or [])
+
+    # Section-matched (category, subcategory) pairs
+    sec_pairs: List[Tuple[str, str]] = []
+    seen_pairs: set = set()
+    for item in raw_subs:
+        if not isinstance(item, dict):
+            continue
+        item_sec = str(item.get("section") or "").strip().lower()
+        if item_sec and item_sec != sec_norm:
+            continue
+        cat = str(item.get("category") or "").strip()
+        subcat = str(item.get("subcategory") or "").strip()
+        if not subcat:
+            continue
+        pk = (cat.lower(), subcat.lower())
+        if pk not in seen_pairs:
+            seen_pairs.add(pk)
+            sec_pairs.append((cat, subcat))
+
+    # Fallback: if legacy/direct subscription set max_ideas > 0 without persisted pairs, pick deterministically
+    if max_ideas > 0 and not sec_pairs:
+        picked: List[Dict[str, str]] = []
+        if sec_norm == "india" and repo is not None:
+            picked = repo.pick_india_subcategories_for_subscription(
+                categories_filter=raw_cats or None,
+                scale_filter=allowed_scale,
+                limit=max_ideas,
+            )
+        elif sec_norm == "international" and intl_db is not None:
+            picked = intl_db.pick_international_subcategories_for_subscription(
+                categories_filter=raw_cats or None,
+                scale_filter=allowed_scale,
+                limit=max_ideas,
+            )
+        for p in picked:
+            cat = str(p.get("category") or "").strip()
+            subcat = str(p.get("subcategory") or "").strip()
+            if cat and subcat:
+                pk = (cat.lower(), subcat.lower())
+                if pk not in seen_pairs:
+                    seen_pairs.add(pk)
+                    sec_pairs.append((cat, subcat))
+
+    raw_cat_set = {c.lower() for c in raw_cats}
+    if max_ideas > 0 or raw_subs:
+        # Intersect with raw_cats if specific categories were assigned
+        if raw_cat_set:
+            sec_pairs = [(c, s) for (c, s) in sec_pairs if not c or c.lower() in raw_cat_set]
+        allowed_pairs: Optional[List[Tuple[str, str]]] = list(sec_pairs)
+        eff_cats = list(dict.fromkeys(c for (c, _s) in allowed_pairs if c))
+        if not eff_cats and raw_cats and not sec_pairs:
+            # Assigned category had 0 matching scale pairs -> keep restricted empty
+            eff_cats = []
+        restricted = True
+    elif raw_cat_set:
+        allowed_pairs = None
+        eff_cats = list(raw_cats)
+        restricted = True
+    else:
+        allowed_pairs = None
+        eff_cats = []
+        restricted = False
+
+    allowed_cat_list: Optional[List[str]] = eff_cats if restricted else None
+    allowed_cat_set = {c.lower() for c in eff_cats} if restricted else set()
+    allowed_pair_set = {(c.lower(), s.lower()) for (c, s) in (allowed_pairs or [])}
+    return {
+        "restricted": restricted,
+        "section": sec_norm,
+        "allowed_scale": allowed_scale,
+        "max_ideas": max_ideas,
+        "allowed_section": allowed_section,
+        "allowed_categories": allowed_cat_list,
+        "allowed_pairs": allowed_pairs,
+        "allowed_cat_set": allowed_cat_set,
+        "allowed_pair_set": allowed_pair_set,
+        "raw_allowed_categories": raw_cats,
+        "raw_allowed_subcategories": raw_subs,
+    }
+
+
+def check_subscription_filter_access(
+    acl: Dict[str, Any],
+    category: str = "All",
+    subcategory: str = "All",
+) -> Optional[JSONResponse]:
+    """Return HTTP 403 JSONResponse if requested category or subcategory violates user's subscription ACL."""
+    if not acl or not acl.get("restricted"):
+        return None
+    cat = str(category or "").strip()
+    subcat = str(subcategory or "").strip()
+    if cat and cat.lower() != "all":
+        if cat.lower() not in (acl.get("allowed_cat_set") or set()):
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "subscription_locked": True,
+                    "locked_type": "category",
+                    "locked_name": cat,
+                    "error": f"Subscription locked: Category '{cat}' is not included in your subscription plan.",
+                },
+                status_code=403,
+            )
+    if subcat and subcat.lower() != "all":
+        pairs = acl.get("allowed_pairs")
+        if pairs is not None:
+            cat_l = cat.lower() if (cat and cat.lower() != "all") else ""
+            sub_l = subcat.lower()
+            matched = any(
+                (s.lower() == sub_l) and (not cat_l or not c or c.lower() == cat_l)
+                for (c, s) in pairs
+            )
+            if not matched:
+                return JSONResponse(
+                    {
+                        "ok": False,
+                        "subscription_locked": True,
+                        "locked_type": "subcategory",
+                        "locked_name": subcat,
+                        "error": f"Subscription locked: Subcategory '{subcat}' is not included in your subscription plan.",
+                    },
+                    status_code=403,
+                )
+    return None
+
+
+def check_idea_record_access(
+    acl: Dict[str, Any],
+    row: Optional[Dict[str, Any]],
+    section: str = "india",
+) -> Optional[JSONResponse]:
+    """Return HTTP 403 if an individual business idea record is outside the user's subscription ACL."""
+    if not acl or row is None:
+        return None
+    allowed_scale = str(acl.get("allowed_scale") or "All").strip()
+    if allowed_scale.lower() != "all":
+        scale_col = "business_type" if section == "international" else "scale_of_business"
+        row_scale = str(row.get(scale_col) or "").lower()
+        if allowed_scale.lower() not in row_scale:
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "subscription_locked": True,
+                    "locked_type": "scale",
+                    "error": f"Subscription locked: This idea requires {allowed_scale} Scale subscription access.",
+                },
+                status_code=403,
+            )
+    return check_subscription_filter_access(
+        acl,
+        category=str(row.get("category") or ""),
+        subcategory=str(row.get("subcategory") or ""),
+    )
+
+
 def resolve_user_idea_constraints(
     auth_repo: Optional[AuthRepository],
     user: Optional[Dict[str, Any]],
     scale_filter: str,
     limit: int,
     offset: int,
+    section: str = "india",
+    repo: Optional[IntegratedMatrixRepository] = None,
+    intl_db: Optional[InternationalDatabaseManager] = None,
 ) -> Dict[str, Any]:
-    """Compute effective scale filter and query limit from a standard user's subscription."""
-    if auth_repo is None or user is None or user.get("role") != "user" or int(user.get("id") or 0) <= 0:
-        return {
-            "scale_filter": scale_filter,
-            "query_limit": limit,
-            "query_offset": offset,
-            "max_ideas": 0,
-            "allowed_scale": "All",
-            "exhausted": False,
-        }
-    sub = auth_repo.get_subscription(int(user["id"]))
-    allowed_scale = str(sub.get("allowed_scale") or "All").strip() or "All"
-    max_ideas = max(0, int(sub.get("max_ideas") or 0))
+    """Compute effective scale filter, category/subcategory ACL, and query limit from subscription."""
+    acl = resolve_subscription_acl(auth_repo, user, section=section, repo=repo, intl_db=intl_db)
+    allowed_scale = str(acl.get("allowed_scale") or "All")
+    max_ideas = int(acl.get("max_ideas") or 0)
     eff_scale = allowed_scale if allowed_scale.lower() != "all" else scale_filter
-    if max_ideas > 0:
+    # When pair/category ACLs enforce access at DB level, do not artificially chop ideas inside an allowed subcategory
+    apply_row_cap = (max_ideas > 0) and (acl.get("allowed_pairs") is None)
+    if apply_row_cap:
         if offset >= max_ideas:
             return {
                 "scale_filter": eff_scale,
@@ -61,6 +243,8 @@ def resolve_user_idea_constraints(
                 "max_ideas": max_ideas,
                 "allowed_scale": allowed_scale,
                 "exhausted": True,
+                "apply_row_cap": True,
+                "acl": acl,
             }
         eff_limit = min(limit, max_ideas - offset)
     else:
@@ -72,14 +256,17 @@ def resolve_user_idea_constraints(
         "max_ideas": max_ideas,
         "allowed_scale": allowed_scale,
         "exhausted": False,
+        "apply_row_cap": apply_row_cap,
+        "acl": acl,
     }
 
 
 def clamp_idea_results(res: Dict[str, Any], constraints: Dict[str, Any]) -> Dict[str, Any]:
-    """Clamp returned items and total count to the user's subscribed Manage Ideas quota."""
+    """Attach subscription metadata and clamp rows only when legacy row-level cap applies."""
     max_ideas = int(constraints.get("max_ideas") or 0)
     allowed_scale = str(constraints.get("allowed_scale") or "All")
-    if max_ideas > 0:
+    acl = constraints.get("acl") or {}
+    if constraints.get("apply_row_cap") and max_ideas > 0:
         actual_total = int(res.get("total") or 0)
         res["total"] = min(actual_total, max_ideas)
         if constraints.get("exhausted"):
@@ -88,7 +275,11 @@ def clamp_idea_results(res: Dict[str, Any], constraints: Dict[str, Any]) -> Dict
             res["items"] = (res.get("items") or [])[: int(constraints.get("query_limit") or 0)]
         res["count"] = len(res["items"])
         res["idea_limit"] = max_ideas
+    elif max_ideas > 0:
+        res["subcategory_limit"] = max_ideas
     res["allowed_scale"] = allowed_scale
+    if acl.get("restricted"):
+        res["allowed_categories"] = acl.get("allowed_categories") or []
     return res
 
 
@@ -96,18 +287,91 @@ def apply_user_stats_constraints(
     auth_repo: Optional[AuthRepository],
     user: Optional[Dict[str, Any]],
     stats_dict: Dict[str, Any],
+    section: str = "india",
+    repo: Optional[IntegratedMatrixRepository] = None,
+    intl_db: Optional[InternationalDatabaseManager] = None,
 ) -> Dict[str, Any]:
-    """Clamp dashboard/overview statistics for standard users according to Manage Ideas quota."""
+    """Compute dashboard KPI statistics scoped to the user's subscribed categories, subcategories & scale."""
     out = dict(stats_dict or {})
     if auth_repo is None or user is None or user.get("role") != "user" or int(user.get("id") or 0) <= 0:
         return out
-    sub = auth_repo.get_subscription(int(user["id"]))
-    allowed_scale = str(sub.get("allowed_scale") or "All").strip() or "All"
-    allowed_section = str(sub.get("allowed_section") or "all").strip().lower() or "all"
-    max_ideas = max(0, int(sub.get("max_ideas") or 0))
+    acl = resolve_subscription_acl(auth_repo, user, section=section, repo=repo, intl_db=intl_db)
+    allowed_scale = str(acl.get("allowed_scale") or "All").strip() or "All"
+    allowed_section = str(acl.get("allowed_section") or "all").strip().lower() or "all"
+    max_ideas = max(0, int(acl.get("max_ideas") or 0))
     out["plan_allowed_scale"] = allowed_scale
     out["plan_allowed_section"] = allowed_section
     out["plan_max_ideas"] = max_ideas
+    out["plan_allowed_categories"] = acl.get("allowed_categories")
+    out["plan_allowed_subcategories_count"] = len(acl.get("allowed_pairs") or []) if acl.get("allowed_pairs") is not None else 0
+
+    if acl.get("restricted"):
+        allowed_cats = acl.get("allowed_categories") or []
+        allowed_pairs = acl.get("allowed_pairs")
+        sec_norm = acl.get("section") or "india"
+        exact_ideas = None
+        exact_subs = len(allowed_pairs) if allowed_pairs is not None else None
+        if sec_norm == "india" and repo is not None:
+            q_res = repo.query_india_ideas_filtered(
+                scale_filter=allowed_scale if allowed_scale.lower() != "all" else "All",
+                limit=1,
+                offset=0,
+                allowed_categories=allowed_cats,
+                allowed_pairs=allowed_pairs,
+            )
+            exact_ideas = int(q_res.get("total") or 0)
+            if exact_subs is None:
+                sub_res = repo.query_india_subcategories_paginated(
+                    scale_filter=allowed_scale if allowed_scale.lower() != "all" else "All",
+                    limit=1,
+                    offset=0,
+                    allowed_categories=allowed_cats,
+                )
+                exact_subs = int(sub_res.get("total") or 0)
+        elif sec_norm == "international" and intl_db is not None:
+            q_res = intl_db.query_international_ideas_paginated(
+                scale_filter=allowed_scale if allowed_scale.lower() != "all" else "All",
+                limit=1,
+                offset=0,
+                allowed_categories=allowed_cats,
+                allowed_pairs=allowed_pairs,
+            )
+            exact_ideas = int(q_res.get("total") or 0)
+            if exact_subs is None:
+                sub_res = intl_db.query_subcategories_paginated(
+                    scale_filter=allowed_scale if allowed_scale.lower() != "all" else "All",
+                    limit=1,
+                    offset=0,
+                    allowed_categories=allowed_cats,
+                )
+                exact_subs = int(sub_res.get("total") or 0)
+
+        out["total_categories"] = len(allowed_cats)
+        if exact_subs is not None:
+            out["total_subcategories"] = exact_subs
+        if exact_ideas is not None:
+            for key in ("total_indian_ideas", "total_ideas", "total_business_ideas", "total_international_ideas", "total_investment_opportunities", "investment_opportunities", "approved_ideas"):
+                if key in out:
+                    out[key] = exact_ideas
+            out["recently_added_count"] = min(int(out.get("recently_added_count") or exact_ideas), exact_ideas)
+            if isinstance(out.get("recently_added_ideas"), list):
+                out["recently_added_ideas"] = out["recently_added_ideas"][:exact_ideas]
+        if isinstance(out.get("top_categories"), list):
+            cat_set = acl.get("allowed_cat_set") or set()
+            out["top_categories"] = [
+                tc for tc in out["top_categories"]
+                if isinstance(tc, dict) and str(tc.get("category") or "").strip().lower() in cat_set
+            ]
+        if isinstance(out.get("scales"), list) and allowed_scale.lower() != "all":
+            clamped_scales = [
+                sc for sc in out["scales"]
+                if isinstance(sc, dict) and allowed_scale.lower() in str(sc.get("scale") or "").lower()
+            ]
+            if exact_ideas is not None and clamped_scales:
+                clamped_scales = [dict(sc, count=exact_ideas) if i == 0 else sc for i, sc in enumerate(clamped_scales)]
+            out["scales"] = clamped_scales or [{"scale": allowed_scale, "count": int(exact_ideas or 0)}]
+        return out
+
     if max_ideas > 0:
         for key in (
             "total_indian_ideas",
@@ -120,11 +384,111 @@ def apply_user_stats_constraints(
             "ai_enabled_ideas",
             "ai_enabled",
             "robots_used",
+            "total_subcategories",
+            "recently_added_count",
+            "micro_cnt",
+            "small_cnt",
+            "med_cnt",
         ):
             if key in out and isinstance(out[key], (int, float)):
                 out[key] = min(int(out[key]), max_ideas)
         if isinstance(out.get("recently_added_ideas"), list):
             out["recently_added_ideas"] = out["recently_added_ideas"][:max_ideas]
+        if isinstance(out.get("top_categories"), list):
+            clamped_tc: List[Dict[str, Any]] = []
+            for tc in out["top_categories"]:
+                if isinstance(tc, dict):
+                    item = dict(tc)
+                    for ck in ("total", "micro", "small", "medium", "ai", "robots"):
+                        if ck in item and isinstance(item[ck], (int, float)):
+                            item[ck] = min(int(item[ck]), max_ideas)
+                    clamped_tc.append(item)
+            out["top_categories"] = clamped_tc
+        if isinstance(out.get("scales"), list):
+            clamped_scales2: List[Dict[str, Any]] = []
+            for sc in out["scales"]:
+                if isinstance(sc, dict):
+                    sc_name = str(sc.get("scale") or "").strip().lower()
+                    if allowed_scale.lower() != "all" and sc_name and allowed_scale.lower() not in sc_name:
+                        continue
+                    item = dict(sc)
+                    if "count" in item and isinstance(item["count"], (int, float)):
+                        item["count"] = min(int(item["count"]), max_ideas)
+                    clamped_scales2.append(item)
+            out["scales"] = clamped_scales2 or [
+                {"scale": allowed_scale if allowed_scale.lower() != "all" else "Allowed", "count": min(int(out.get("total_indian_ideas") or out.get("total_international_ideas") or max_ideas), max_ideas)}
+            ]
+    return out
+
+
+def apply_user_category_constraints(
+    auth_repo: Optional[AuthRepository],
+    user: Optional[Dict[str, Any]],
+    categories: List[Dict[str, Any]],
+    section: str = "india",
+    repo: Optional[IntegratedMatrixRepository] = None,
+    intl_db: Optional[InternationalDatabaseManager] = None,
+    include_locked: bool = False,
+) -> List[Dict[str, Any]]:
+    """Annotate categories with locked state & authorized subcategory/idea counts per user subscription."""
+    acl = resolve_subscription_acl(auth_repo, user, section=section, repo=repo, intl_db=intl_db)
+    if not acl.get("restricted"):
+        return [dict(c, locked=False) for c in categories]
+
+    allowed_cat_set = acl.get("allowed_cat_set") or set()
+    allowed_pairs = acl.get("allowed_pairs")
+    allowed_scale = str(acl.get("allowed_scale") or "All")
+    pairs_by_cat: Dict[str, List[Tuple[str, str]]] = {}
+    if allowed_pairs is not None:
+        for cat, subcat in allowed_pairs:
+            pairs_by_cat.setdefault(cat.lower(), []).append((cat, subcat))
+
+    out: List[Dict[str, Any]] = []
+    for cat_row in categories:
+        row = dict(cat_row)
+        cat_name = str(row.get("category") or row.get("name") or "").strip()
+        cat_l = cat_name.lower()
+        is_allowed = cat_l in allowed_cat_set
+        if not is_allowed:
+            if not include_locked:
+                continue
+            row["locked"] = True
+            row["authorized_subcategories_count"] = 0
+            row["authorized_ideas_count"] = 0
+            out.append(row)
+            continue
+
+        row["locked"] = False
+        cat_pairs = pairs_by_cat.get(cat_l)
+        if cat_pairs is not None:
+            row["authorized_subcategories_count"] = len(cat_pairs)
+            row["subcategories_count"] = len(cat_pairs)
+            # Compute exact idea count across authorized subcategories & scale in this category
+            if section == "india" and repo is not None:
+                cnt_res = repo.query_india_ideas_filtered(
+                    category_filter=cat_name,
+                    scale_filter=allowed_scale if allowed_scale.lower() != "all" else "All",
+                    limit=1,
+                    offset=0,
+                    allowed_pairs=cat_pairs,
+                )
+                exact_cnt = int(cnt_res.get("total") or 0)
+                row["authorized_ideas_count"] = exact_cnt
+                row["total_ideas"] = exact_cnt
+                row["business_ideas_count"] = exact_cnt
+            elif section == "international" and intl_db is not None:
+                cnt_res = intl_db.query_international_ideas_paginated(
+                    category_filter=cat_name,
+                    scale_filter=allowed_scale if allowed_scale.lower() != "all" else "All",
+                    limit=1,
+                    offset=0,
+                    allowed_pairs=cat_pairs,
+                )
+                exact_cnt = int(cnt_res.get("total") or 0)
+                row["authorized_ideas_count"] = exact_cnt
+                row["international_ideas_count"] = exact_cnt
+                row["total_ideas"] = exact_cnt
+        out.append(row)
     return out
 
 
@@ -180,14 +544,63 @@ def check_user_section_access(
     return None
 
 
+def annotate_subcategory_list_with_acl(
+    rows: List[Dict[str, Any]],
+    acl: Dict[str, Any],
+    category_name: str = "All",
+    search: str = "",
+) -> Dict[str, Any]:
+    """Annotate subcategories in a category with `locked` state without exposing idea rows."""
+    allowed_pairs = acl.get("allowed_pairs") if acl else None
+    allowed_pair_set = acl.get("allowed_pair_set") if acl else set()
+    cat_l = str(category_name or "").strip().lower()
+    search_l = str(search or "").strip().lower()
+    annotated: List[Dict[str, Any]] = []
+    auth_cnt = 0
+    locked_cnt = 0
+    for row in rows:
+        item = dict(row)
+        sub_name = str(item.get("subcategory") or item.get("name") or "").strip()
+        row_cat = str(item.get("category") or category_name or "").strip()
+        row_cat_l = row_cat.lower() if row_cat and row_cat.lower() != "all" else cat_l
+        if search_l and search_l not in sub_name.lower() and search_l not in row_cat_l:
+            continue
+        is_locked = False
+        if acl and acl.get("restricted") and allowed_pairs is not None:
+            is_locked = (
+                (row_cat_l, sub_name.lower()) not in allowed_pair_set
+                and ("", sub_name.lower()) not in allowed_pair_set
+            )
+        item["locked"] = is_locked
+        if is_locked:
+            locked_cnt += 1
+            for k in ("total_ideas", "international_ideas_count", "business_ideas_count", "ideas_count"):
+                if k in item:
+                    item[k] = 0
+        else:
+            auth_cnt += 1
+        annotated.append(item)
+    annotated.sort(key=lambda r: (1 if r.get("locked") else 0, str(r.get("subcategory") or "").lower()))
+    return {
+        "total": auth_cnt,
+        "total_all": len(annotated),
+        "authorized_count": auth_cnt,
+        "locked_count": locked_cnt,
+        "count": len(annotated),
+        "subcategories": annotated,
+        "allowed_scale": str(acl.get("allowed_scale") or "All") if acl else "All",
+    }
+
+
 def clamp_subcategory_results(res: Dict[str, Any], constraints: Dict[str, Any]) -> Dict[str, Any]:
-    """Clamp returned subcategory list and counts to the user's subscribed Manage Ideas quota."""
+    """Attach subscription scale metadata and avoid false slicing when SQL ACL already filters pairs."""
+    out = dict(res or {})
     max_ideas = int(constraints.get("max_ideas") or 0)
     allowed_scale = str(constraints.get("allowed_scale") or "All")
-    if max_ideas > 0:
-        subs = list(res.get("subcategories") or [])
-        actual_total = int(res.get("total") or res.get("count") or len(subs))
-        res["total"] = min(actual_total, max_ideas)
+    if constraints.get("apply_row_cap") and max_ideas > 0:
+        subs = [dict(row) if isinstance(row, dict) else row for row in (out.get("subcategories") or [])]
+        actual_total = int(out.get("total") or out.get("count") or len(subs))
+        out["total"] = min(actual_total, max_ideas)
         if constraints.get("exhausted"):
             subs = []
         else:
@@ -197,11 +610,13 @@ def clamp_subcategory_results(res: Dict[str, Any], constraints: Dict[str, Any]) 
                 for ck in ("total_ideas", "international_ideas_count", "business_ideas_count", "ideas_count"):
                     if ck in row and isinstance(row[ck], (int, float)):
                         row[ck] = min(int(row[ck]), max_ideas)
-        res["subcategories"] = subs
-        res["count"] = len(subs)
-        res["idea_limit"] = max_ideas
-    res["allowed_scale"] = allowed_scale
-    return res
+        out["subcategories"] = subs
+        out["count"] = len(subs)
+        out["idea_limit"] = max_ideas
+    elif max_ideas > 0:
+        out["subcategory_limit"] = max_ideas
+    out["allowed_scale"] = allowed_scale
+    return out
 
 
 def extract_client_ip(request: Request) -> str:
@@ -1456,6 +1871,76 @@ def create_auth_routes(
         except (TypeError, ValueError):
             return JSONResponse({"ok": False, "error": "max_ideas must be a non-negative integer."}, status_code=400)
 
+        allowed_categories_input = body.get("allowed_categories") if "allowed_categories" in body else None
+        allowed_subcategories_input = body.get("allowed_subcategories") if "allowed_subcategories" in body else None
+
+        # Normalize categories list if provided
+        clean_categories: Optional[List[str]] = None
+        if allowed_categories_input is not None:
+            if isinstance(allowed_categories_input, str):
+                clean_categories = [c.strip() for c in allowed_categories_input.split(",") if c.strip() and c.strip().lower() != "all"]
+            elif isinstance(allowed_categories_input, list):
+                clean_categories = [str(c or "").strip() for c in allowed_categories_input if str(c or "").strip() and str(c or "").strip().lower() != "all"]
+            else:
+                clean_categories = []
+
+        # Build authorized subcategories: explicit selection OR deterministic Top N across selected categories & scale
+        effective_categories_filter = clean_categories
+        if effective_categories_filter is None:
+            existing_sub = await asyncio.to_thread(auth_repo.get_subscription, target_id)
+            effective_categories_filter = list(existing_sub.get("allowed_categories") or [])
+
+        final_subcategories: Optional[List[Dict[str, str]]] = None
+        if allowed_subcategories_input is not None and isinstance(allowed_subcategories_input, list) and len(allowed_subcategories_input) > 0:
+            final_subcategories = []
+            for entry in allowed_subcategories_input:
+                if isinstance(entry, dict):
+                    sec = str(entry.get("section") or "").strip().lower()
+                    if not sec:
+                        sec = "international" if allowed_section == "international" else ("india" if allowed_section == "indian" else "")
+                    cat = str(entry.get("category") or "").strip()
+                    subcat = str(entry.get("subcategory") or entry.get("name") or "").strip()
+                    if subcat:
+                        rec: Dict[str, str] = {"category": cat, "subcategory": subcat}
+                        if sec in {"india", "international"}:
+                            rec["section"] = sec
+                        final_subcategories.append(rec)
+                elif isinstance(entry, str) and "::" in entry:
+                    parts = [p.strip() for p in entry.split("::")]
+                    if len(parts) >= 3:
+                        final_subcategories.append({"section": parts[0], "category": parts[1], "subcategory": "::".join(parts[2:])})
+                    elif len(parts) == 2:
+                        rec2: Dict[str, str] = {"category": parts[0], "subcategory": parts[1]}
+                        if allowed_section == "indian":
+                            rec2["section"] = "india"
+                        elif allowed_section == "international":
+                            rec2["section"] = "international"
+                        final_subcategories.append(rec2)
+            if max_ideas <= 0 and final_subcategories:
+                max_ideas = len(final_subcategories)
+        elif max_ideas > 0:
+            picked_all: List[Dict[str, str]] = []
+            if allowed_section in {"indian", "all"}:
+                picked_ind = await asyncio.to_thread(
+                    repo.pick_india_subcategories_for_subscription,
+                    categories_filter=effective_categories_filter or None,
+                    scale_filter=allowed_scale,
+                    limit=max_ideas,
+                )
+                picked_all.extend(picked_ind)
+            if allowed_section in {"international", "all"} and intl_db is not None:
+                picked_intl = await asyncio.to_thread(
+                    intl_db.pick_international_subcategories_for_subscription,
+                    categories_filter=effective_categories_filter or None,
+                    scale_filter=allowed_scale,
+                    limit=max_ideas,
+                )
+                picked_all.extend(picked_intl)
+            final_subcategories = picked_all
+        elif allowed_subcategories_input is not None:
+            # Explicit empty list with max_ideas == 0 -> clear specific subcategory locks
+            final_subcategories = []
+
         sub = await asyncio.to_thread(
             auth_repo.upsert_subscription,
             user_id=target_id,
@@ -1468,6 +1953,8 @@ def create_auth_routes(
             allowed_scale=allowed_scale,
             max_ideas=max_ideas,
             allowed_section=allowed_section,
+            allowed_categories=clean_categories,
+            allowed_subcategories=final_subcategories,
             expires_at=body.get("expires_at"),
             notes=str(body.get("notes", "")),
             updated_by_user_id=user.get("id") or None,
@@ -1479,12 +1966,45 @@ def create_auth_routes(
             user.get("id") or None,
             user.get("email") or "",
             user.get("role") or "super_admin",
-            f"Updated subscription for user #{target_id} -> {plan_name} ({status}, scale={allowed_scale}, max_ideas={max_ideas}, section={allowed_section})",
+            f"Updated subscription for user #{target_id} -> {plan_name} ({status}, scale={allowed_scale}, max_subcategories={max_ideas}, section={allowed_section}, cats={len(sub.get('allowed_categories') or [])}, subcats={len(sub.get('allowed_subcategories') or [])})",
             extract_client_ip(request),
             extract_user_agent(request),
         )
         _broadcast({"event": "subscription_updated", "user_id": target_id, "subscription": sub})
         return JSONResponse({"ok": True, "subscription": sub})
+
+    async def superadmin_subscription_taxonomy(request: Request) -> JSONResponse:
+        _user, denied = await asyncio.to_thread(
+            guard.require_user, request, permission="subscriptions:manage", roles=("super_admin",)
+        )
+        if denied:
+            return denied
+        qp = request.query_params
+        sec_raw = str(qp.get("section", "all")).strip().lower()
+        scale_raw = str(qp.get("scale", "All")).strip() or "All"
+        ind_cats: List[Dict[str, Any]] = []
+        intl_cats: List[Dict[str, Any]] = []
+        ind_subs: List[Dict[str, Any]] = []
+        intl_subs: List[Dict[str, Any]] = []
+        if sec_raw in {"all", "india", "indian"}:
+            ind_cats = await asyncio.to_thread(repo.query_india_categories, sector_filter="All", scale_filter=scale_raw)
+            ind_subs_res = await asyncio.to_thread(
+                repo.query_india_subcategories_paginated, sector_filter="All", category_filter="All", limit=5000, offset=0, scale_filter=scale_raw
+            )
+            ind_subs = ind_subs_res.get("subcategories") or []
+        if sec_raw in {"all", "international", "global"} and intl_db is not None:
+            intl_cats = await asyncio.to_thread(intl_db.query_categories_summary, sector_filter="All", only_active=True, scale_filter=scale_raw)
+            intl_subs_res = await asyncio.to_thread(
+                intl_db.query_subcategories_paginated, sector_filter="All", category_filter="All", limit=5000, offset=0, scale_filter=scale_raw
+            )
+            intl_subs = intl_subs_res.get("subcategories") or []
+        return JSONResponse({
+            "ok": True,
+            "india_categories": ind_cats,
+            "international_categories": intl_cats,
+            "india_subcategories": ind_subs,
+            "international_subcategories": intl_subs,
+        })
 
     async def superadmin_activity_logs(request: Request) -> JSONResponse:
         _user, denied = await asyncio.to_thread(
@@ -1615,6 +2135,7 @@ def create_auth_routes(
         Route("/api/superadmin/admins", superadmin_create_admin, methods=["POST"]),
         Route("/api/superadmin/users/{user_id:int}", superadmin_update_user, methods=["PATCH"]),
         Route("/api/superadmin/users/{user_id:int}/subscription", superadmin_update_subscription, methods=["PUT"]),
+        Route("/api/superadmin/subscription-taxonomy", superadmin_subscription_taxonomy, methods=["GET"]),
         Route("/api/superadmin/activity-logs", superadmin_activity_logs, methods=["GET"]),
         Route("/api/superadmin/roles", superadmin_roles, methods=["GET"]),
         Route("/api/superadmin/settings", superadmin_get_settings, methods=["GET"]),

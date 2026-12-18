@@ -212,6 +212,8 @@ CREATE TABLE IF NOT EXISTS user_subscriptions (
     allowed_scale TEXT NOT NULL DEFAULT 'All',
     max_ideas INTEGER NOT NULL DEFAULT 0,
     allowed_section TEXT NOT NULL DEFAULT 'all',
+    allowed_categories_json TEXT,
+    allowed_subcategories_json TEXT,
     started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     expires_at TEXT,
     notes TEXT,
@@ -270,6 +272,77 @@ def normalize_email(email: str) -> str:
     return (email or "").strip().lower()
 
 
+def _parse_json_list(raw: Any) -> List[Any]:
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        s = raw.strip()
+        if not s:
+            return []
+        try:
+            parsed = json.loads(s)
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return [part.strip() for part in s.split(",") if part.strip()]
+    if isinstance(raw, (list, tuple, set)):
+        return list(raw)
+    return []
+
+
+def _normalize_allowed_categories(raw: Any) -> List[str]:
+    seen = set()
+    out: List[str] = []
+    for item in _parse_json_list(raw):
+        text = str(item or "").strip()
+        if not text or text.lower() == "all":
+            continue
+        key = text.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(text)
+    return out
+
+
+def _normalize_subcat_section(val: Any) -> str:
+    raw = str(val or "").strip().lower()
+    if raw in {"international", "global", "out_of_india"}:
+        return "international"
+    if raw in {"india", "indian"}:
+        return "india"
+    return ""
+
+
+def _normalize_allowed_subcategories(raw: Any) -> List[Dict[str, str]]:
+    seen = set()
+    out: List[Dict[str, str]] = []
+    for item in _parse_json_list(raw):
+        sec = ""
+        cat = ""
+        sub = ""
+        if isinstance(item, dict):
+            sec = _normalize_subcat_section(item.get("section"))
+            cat = str(item.get("category") or "").strip()
+            sub = str(item.get("subcategory") or item.get("name") or "").strip()
+        elif isinstance(item, str):
+            parts = [p.strip() for p in item.split("::")]
+            if len(parts) >= 3:
+                sec = _normalize_subcat_section(parts[0])
+                cat, sub = parts[1], "::".join(parts[2:])
+            elif len(parts) == 2:
+                cat, sub = parts[0], parts[1]
+        if not sub:
+            continue
+        key = (sec, cat.lower(), sub.lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        entry: Dict[str, str] = {"category": cat, "subcategory": sub}
+        if sec:
+            entry["section"] = sec
+        out.append(entry)
+    return out
+
+
 class AuthRepository:
     """Thread-safe repository managing users, roles, permissions, OTPs, sessions, and audit logs."""
 
@@ -302,6 +375,10 @@ class AuthRepository:
                     conn.execute("ALTER TABLE user_subscriptions ADD COLUMN max_ideas INTEGER NOT NULL DEFAULT 0")
                 if "allowed_section" not in cols:
                     conn.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_section TEXT NOT NULL DEFAULT 'all'")
+                if "allowed_categories_json" not in cols:
+                    conn.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json TEXT")
+                if "allowed_subcategories_json" not in cols:
+                    conn.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json TEXT")
                 conn.commit()
             finally:
                 conn.close()
@@ -352,6 +429,10 @@ class AuthRepository:
                         cur.execute("ALTER TABLE user_subscriptions ADD COLUMN max_ideas INT NOT NULL DEFAULT 0")
                     if "allowed_section" not in sub_cols:
                         cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_section VARCHAR(32) NOT NULL DEFAULT 'all'")
+                    if "allowed_categories_json" not in sub_cols:
+                        cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json LONGTEXT NULL")
+                    if "allowed_subcategories_json" not in sub_cols:
+                        cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json LONGTEXT NULL")
                 conn.commit()
             finally:
                 conn.close()
@@ -677,6 +758,10 @@ class AuthRepository:
                     cur.execute("ALTER TABLE user_subscriptions ADD COLUMN max_ideas INTEGER NOT NULL DEFAULT 0")
                 if "allowed_section" not in cols:
                     cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_section TEXT NOT NULL DEFAULT 'all'")
+                if "allowed_categories_json" not in cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json TEXT")
+                if "allowed_subcategories_json" not in cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json TEXT")
         else:
             conn = self.repo._connect_mysql(include_db=True)
             try:
@@ -692,6 +777,10 @@ class AuthRepository:
                         cur.execute("ALTER TABLE user_subscriptions ADD COLUMN max_ideas INT NOT NULL DEFAULT 0")
                     if "allowed_section" not in sub_cols:
                         cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_section VARCHAR(32) NOT NULL DEFAULT 'all'")
+                    if "allowed_categories_json" not in sub_cols:
+                        cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json LONGTEXT NULL")
+                    if "allowed_subcategories_json" not in sub_cols:
+                        cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json LONGTEXT NULL")
                 conn.commit()
             finally:
                 conn.close()
@@ -738,6 +827,8 @@ class AuthRepository:
                     s.allowed_scale AS subscription_allowed_scale,
                     s.max_ideas AS subscription_max_ideas,
                     s.allowed_section AS subscription_allowed_section,
+                    s.allowed_categories_json AS subscription_allowed_categories_json,
+                    s.allowed_subcategories_json AS subscription_allowed_subcategories_json,
                     s.expires_at AS subscription_expires_at
                 FROM users u
                 JOIN roles r ON r.id = u.role_id
@@ -767,6 +858,8 @@ class AuthRepository:
                     "allowed_scale": d.get("subscription_allowed_scale") or "All",
                     "max_ideas": int(d.get("subscription_max_ideas") or 0),
                     "allowed_section": (d.get("subscription_allowed_section") or "all").lower(),
+                    "allowed_categories": _normalize_allowed_categories(d.get("subscription_allowed_categories_json")),
+                    "allowed_subcategories": _normalize_allowed_subcategories(d.get("subscription_allowed_subcategories_json")),
                     "expires_at": _iso_str(d.get("subscription_expires_at")),
                 }
                 items.append(item)
@@ -1154,6 +1247,8 @@ class AuthRepository:
                     "allowed_scale": "All",
                     "max_ideas": 0,
                     "allowed_section": "all",
+                    "allowed_categories": [],
+                    "allowed_subcategories": [],
                     "started_at": "",
                     "expires_at": "",
                     "notes": "",
@@ -1162,6 +1257,8 @@ class AuthRepository:
             d["allowed_scale"] = d.get("allowed_scale") or "All"
             d["max_ideas"] = int(d.get("max_ideas") or 0)
             d["allowed_section"] = (d.get("allowed_section") or "all").strip().lower() or "all"
+            d["allowed_categories"] = _normalize_allowed_categories(d.pop("allowed_categories_json", None))
+            d["allowed_subcategories"] = _normalize_allowed_subcategories(d.pop("allowed_subcategories_json", None))
             d["started_at"] = _iso_str(d.get("started_at"))
             d["expires_at"] = _iso_str(d.get("expires_at"))
             d["updated_at"] = _iso_str(d.get("updated_at"))
@@ -1179,6 +1276,8 @@ class AuthRepository:
         allowed_scale: str = "All",
         max_ideas: int = 0,
         allowed_section: str = "all",
+        allowed_categories: Optional[List[Any]] = None,
+        allowed_subcategories: Optional[List[Any]] = None,
         expires_at: Optional[str] = None,
         notes: str = "",
         updated_by_user_id: Optional[int] = None,
@@ -1193,16 +1292,27 @@ class AuthRepository:
             clean_section = "international"
         else:
             clean_section = "all"
+        clean_categories = _normalize_allowed_categories(allowed_categories) if allowed_categories is not None else None
+        clean_subcategories = (
+            _normalize_allowed_subcategories(allowed_subcategories) if allowed_subcategories is not None else None
+        )
         try:
             with self.repo._tx() as (cur, ph):
-                cur.execute(f"SELECT id FROM user_subscriptions WHERE user_id = {ph}", (int(user_id),))
+                cur.execute(
+                    f"SELECT id, allowed_categories_json, allowed_subcategories_json FROM user_subscriptions WHERE user_id = {ph}",
+                    (int(user_id),),
+                )
                 existing = cur.fetchone()
                 if existing is None:
+                    cats_json = json.dumps(clean_categories or [], ensure_ascii=False)
+                    subcats_json = json.dumps(clean_subcategories or [], ensure_ascii=False)
                     cur.execute(
                         f"""INSERT INTO user_subscriptions (
                             user_id, plan_name, plan_tier, status, billing_cycle, price_inr,
-                            max_favourites, allowed_scale, max_ideas, allowed_section, started_at, expires_at, notes, updated_by_user_id
-                        ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
+                            max_favourites, allowed_scale, max_ideas, allowed_section,
+                            allowed_categories_json, allowed_subcategories_json,
+                            started_at, expires_at, notes, updated_by_user_id
+                        ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
                         (
                             int(user_id),
                             plan_name.strip(),
@@ -1214,6 +1324,8 @@ class AuthRepository:
                             clean_scale,
                             clean_max_ideas,
                             clean_section,
+                            cats_json,
+                            subcats_json,
                             now_str,
                             expires_at or None,
                             notes.strip() or None,
@@ -1221,10 +1333,22 @@ class AuthRepository:
                         ),
                     )
                 else:
+                    ex_dict = dict(existing)
+                    cats_json = (
+                        json.dumps(clean_categories, ensure_ascii=False)
+                        if clean_categories is not None
+                        else ex_dict.get("allowed_categories_json")
+                    )
+                    subcats_json = (
+                        json.dumps(clean_subcategories, ensure_ascii=False)
+                        if clean_subcategories is not None
+                        else ex_dict.get("allowed_subcategories_json")
+                    )
                     cur.execute(
                         f"""UPDATE user_subscriptions
                         SET plan_name = {ph}, plan_tier = {ph}, status = {ph}, billing_cycle = {ph},
                             price_inr = {ph}, max_favourites = {ph}, allowed_scale = {ph}, max_ideas = {ph}, allowed_section = {ph},
+                            allowed_categories_json = {ph}, allowed_subcategories_json = {ph},
                             expires_at = {ph}, notes = {ph}, updated_by_user_id = {ph}, updated_at = CURRENT_TIMESTAMP
                         WHERE user_id = {ph}""",
                         (
@@ -1237,6 +1361,8 @@ class AuthRepository:
                             clean_scale,
                             clean_max_ideas,
                             clean_section,
+                            cats_json,
+                            subcats_json,
                             expires_at or None,
                             notes.strip() or None,
                             updated_by_user_id,
@@ -1257,6 +1383,8 @@ class AuthRepository:
                     allowed_scale=allowed_scale,
                     max_ideas=max_ideas,
                     allowed_section=allowed_section,
+                    allowed_categories=allowed_categories,
+                    allowed_subcategories=allowed_subcategories,
                     expires_at=expires_at,
                     notes=notes,
                     updated_by_user_id=updated_by_user_id,

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#04091a"/>
+      <stop offset="60%" stop-color="#0b1a3d"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <radialGradient id="earth" cx="35%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="48%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#09132e"/>
+    </radialGradient>
+    <radialGradient id="aura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <!-- Stars -->
+  <g fill="#e2e8f0">
+    <circle cx="52" cy="48" r="1.5" opacity="0.8"/><circle cx="132" cy="84" r="1.2" opacity="0.6"/>
+    <circle cx="215" cy="34" r="1.8" opacity="0.9"/><circle cx="388" cy="52" r="1.4" opacity="0.7"/>
+    <circle cx="512" cy="40" r="2" opacity="0.85"/><circle cx="585" cy="94" r="1.5" opacity="0.7"/>
+    <circle cx="468" cy="148" r="1.2" opacity="0.6"/><circle cx="88" cy="166" r="1.6" opacity="0.8"/>
+  </g>
+  <!-- Planet Earth Horizon -->
+  <circle cx="205" cy="390" r="230" fill="url(#aura)"/>
+  <circle cx="205" cy="390" r="205" fill="url(#earth)" stroke="#7dd3fc" stroke-opacity="0.45" stroke-width="2"/>
+  <ellipse cx="320" cy="180" rx="255" ry="78" transform="rotate(-16 320 180)" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.6" stroke-dasharray="6 6"/>
+  <!-- Satellite -->
+  <g transform="translate(335,76) rotate(-18)">
+    <rect x="-78" y="8" width="56" height="28" rx="3" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.5"/>
+    <line x1="-60" y1="8" x2="-60" y2="36" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <line x1="-40" y1="8" x2="-40" y2="36" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <rect x="44" y="8" width="56" height="28" rx="3" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.5"/>
+    <line x1="62" y1="8" x2="62" y2="36" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <line x1="82" y1="8" x2="82" y2="36" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <rect x="-18" y="0" width="58" height="44" rx="8" fill="#cbd5e1" stroke="#38bdf8" stroke-width="1.8"/>
+    <circle cx="11" cy="22" r="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+    <path d="M11 44 L11 64" stroke="#94a3b8" stroke-width="3"/>
+    <path d="M-4 66 Q11 56 26 66" fill="none" stroke="#fbbf24" stroke-width="2.5"/>
+    <path d="M-10 75 Q11 62 32 75" fill="none" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="2"/>
+  </g>
+  <!-- Rocket Plume on Right -->
+  <g transform="translate(520,122) rotate(24)">
+    <path d="M0 90 L12 155 L-12 155 Z" fill="#f97316" opacity="0.85"/>
+    <path d="M0 90 L6 138 L-6 138 Z" fill="#fde68a"/>
+    <path d="M0 0 C18 28 18 68 12 92 L-12 92 C-18 68 -18 28 0 0 Z" fill="#f8fafc"/>
+    <path d="M0 0 C9 16 12 30 12 36 L-12 36 C-12 30 -9 16 0 0 Z" fill="#2563eb"/>
+    <circle cx="0" cy="54" r="6" fill="#0ea5e9"/>
+  </g>
+</svg>

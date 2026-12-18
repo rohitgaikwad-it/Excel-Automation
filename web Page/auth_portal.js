@@ -23,6 +23,11 @@
         user: null,
         subscription: null,
         saUsersCache: [],
+        saTaxonomyCache: null,
+        saTaxonomyKey: '',
+        saSelectedCategories: [],
+        saSelectedSubcategories: [],
+        saManualSubcatMode: false,
         favourites: [],
         favMap: new Set(),
         currentEmail: '',
@@ -1310,11 +1315,12 @@
         }
 
         const isAdmin = hasRole('admin', 'super_admin');
+        const isAdminOnly = u.role === 'admin';
         const isSuper = hasRole('super_admin');
         const canExcel = hasPermission('excel:import') || hasPermission('excel:export');
 
         document.getElementById('sec-btn-automation')?.classList.toggle('d-none', !canExcel);
-        document.getElementById('sec-btn-admin')?.classList.toggle('d-none', !isAdmin);
+        document.getElementById('sec-btn-admin')?.classList.toggle('d-none', !isAdminOnly);
         document.getElementById('sec-btn-superadmin')?.classList.toggle('d-none', !isSuper);
         document.getElementById('bm-menu-admin-item')?.classList.toggle('d-none', !isAdmin);
         document.getElementById('bm-menu-superadmin-item')?.classList.toggle('d-none', !isSuper);
@@ -2012,6 +2018,226 @@
                 }
             }
         }
+        state.saSelectedCategories = Array.isArray(sub.allowed_categories) ? [...sub.allowed_categories] : [];
+        state.saSelectedSubcategories = Array.isArray(sub.allowed_subcategories) ? [...sub.allowed_subcategories] : [];
+        state.saManualSubcatMode = false;
+        renderSaCategoryPicker();
+        renderSaSpecificSubcategories();
+        loadSuperAdminSubscriptionTaxonomy();
+    }
+
+    function updateSaCategoryButtonLabel() {
+        const lbl = document.getElementById('sa-sub-cat-btn-label');
+        const summaryEl = document.getElementById('sa-sub-cat-picked-summary');
+        const chipsEl = document.getElementById('sa-sub-cat-chips');
+        const n = state.saSelectedCategories.length;
+        if (lbl) {
+            if (!n) {
+                lbl.textContent = 'All Categories';
+            } else if (n === 1) {
+                lbl.textContent = state.saSelectedCategories[0];
+            } else {
+                lbl.textContent = `${n} Categories Selected (${state.saSelectedCategories.slice(0, 2).join(', ')}${n > 2 ? ', ...' : ''})`;
+            }
+        }
+        if (summaryEl) {
+            summaryEl.textContent = n > 0
+                ? `Multi-Select: ${n} chosen`
+                : 'Multi-Select Categories (All)';
+        }
+        if (chipsEl) {
+            if (!n) {
+                chipsEl.classList.add('d-none');
+                chipsEl.innerHTML = '';
+            } else {
+                chipsEl.classList.remove('d-none');
+                chipsEl.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="small text-muted me-1">Selected Categories (${n}):</span>
+                    ${state.saSelectedCategories.map(cat => `<span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">${esc(cat)}<button type="button" class="btn-close sa-cat-chip-rm" style="font-size:0.55rem;" data-cat="${esc(cat)}" aria-label="Remove"></button></span>`).join('')}
+                </div>`;
+                chipsEl.querySelectorAll('.sa-cat-chip-rm').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const target = String(btn.dataset.cat || '').toLowerCase();
+                        state.saSelectedCategories = state.saSelectedCategories.filter(x => x.toLowerCase() !== target);
+                        renderSaCategoryPicker();
+                        renderSaSpecificSubcategories();
+                    });
+                });
+            }
+        }
+    }
+
+    function getMergedTaxonomyForForm() {
+        const tax = state.saTaxonomyCache || {
+            india_categories: [],
+            international_categories: [],
+            india_subcategories: [],
+            international_subcategories: [],
+        };
+        const sec = String(document.getElementById('sa-sub-section')?.value || 'all').toLowerCase();
+        const catMap = new Map();
+        const addCat = (name, cnt) => {
+            const clean = String(name || '').trim();
+            if (!clean) return;
+            const k = clean.toLowerCase();
+            if (!catMap.has(k)) catMap.set(k, { name: clean, count: 0 });
+            catMap.get(k).count += Number(cnt || 0);
+        };
+        if (sec === 'all' || sec === 'indian') {
+            (tax.india_categories || []).forEach(c => addCat(c.category || c.name, c.total_ideas || c.business_ideas_count || 0));
+        }
+        if (sec === 'all' || sec === 'international') {
+            (tax.international_categories || []).forEach(c => addCat(c.category || c.name, c.international_ideas_count || c.total_ideas || 0));
+        }
+        const categories = Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+
+        const selectedCatSet = new Set(state.saSelectedCategories.map(c => c.toLowerCase()));
+        const subMap = new Map();
+        const addSub = (row, secName) => {
+            const cat = String(row.category || '').trim();
+            const sub = String(row.subcategory || '').trim();
+            if (!cat || !sub) return;
+            if (selectedCatSet.size && !selectedCatSet.has(cat.toLowerCase())) return;
+            const k = `${secName}::${cat.toLowerCase()}::${sub.toLowerCase()}`;
+            if (!subMap.has(k)) {
+                subMap.set(k, {
+                    section: secName,
+                    category: cat,
+                    subcategory: sub,
+                    count: Number(row.total_ideas || row.international_ideas_count || 0),
+                });
+            }
+        };
+        if (sec === 'all' || sec === 'indian') {
+            (tax.india_subcategories || []).forEach(s => addSub(s, 'india'));
+        }
+        if (sec === 'all' || sec === 'international') {
+            (tax.international_subcategories || []).forEach(s => addSub(s, 'international'));
+        }
+        const subcategories = Array.from(subMap.values()).sort((a, b) =>
+            a.category.localeCompare(b.category) || a.subcategory.localeCompare(b.subcategory)
+        );
+        return { categories, subcategories };
+    }
+
+    function renderSaCategoryPicker() {
+        updateSaCategoryButtonLabel();
+        const listEl = document.getElementById('sa-sub-cat-list');
+        if (!listEl) return;
+        const { categories } = getMergedTaxonomyForForm();
+        const q = String(document.getElementById('sa-sub-cat-search')?.value || '').trim().toLowerCase();
+        const selectedSet = new Set(state.saSelectedCategories.map(c => c.toLowerCase()));
+        const filtered = q ? categories.filter(c => c.name.toLowerCase().includes(q)) : categories;
+        if (!filtered.length) {
+            listEl.innerHTML = '<div class="text-muted py-2 text-center">No matching categories found.</div>';
+            return;
+        }
+        listEl.innerHTML = filtered.map((c, idx) => {
+            const checked = selectedSet.has(c.name.toLowerCase()) ? 'checked' : '';
+            return `<label class="d-flex align-items-center justify-content-between py-1 px-1 rounded cursor-pointer" style="cursor:pointer;">
+                <span class="d-flex align-items-center gap-2 text-truncate me-2">
+                    <input type="checkbox" class="form-check-input m-0 sa-cat-chk" value="${esc(c.name)}" id="sa-cat-chk-${idx}" ${checked}>
+                    <span class="text-truncate">${esc(c.name)}</span>
+                </span>
+                <span class="badge bg-secondary-subtle text-secondary">${Number(c.count || 0)}</span>
+            </label>`;
+        }).join('');
+        listEl.querySelectorAll('.sa-cat-chk').forEach(chk => {
+            chk.addEventListener('change', () => {
+                const name = chk.value;
+                const key = name.toLowerCase();
+                if (chk.checked) {
+                    if (!state.saSelectedCategories.some(x => x.toLowerCase() === key)) {
+                        state.saSelectedCategories.push(name);
+                    }
+                } else {
+                    state.saSelectedCategories = state.saSelectedCategories.filter(x => x.toLowerCase() !== key);
+                }
+                updateSaCategoryButtonLabel();
+                renderSaSpecificSubcategories();
+            });
+        });
+    }
+
+    function renderSaSpecificSubcategories() {
+        const badgeEl = document.getElementById('sa-sub-specific-mode-badge');
+        const cntEl = document.getElementById('sa-sub-specific-count-label');
+        const listEl = document.getElementById('sa-sub-specific-list');
+        if (badgeEl) {
+            badgeEl.textContent = state.saManualSubcatMode
+                ? 'Mode: Specific Subcategories Selected'
+                : 'Mode: Auto Top N Subcategories';
+            badgeEl.className = state.saManualSubcatMode ? 'me-2 text-info' : 'me-2 text-muted';
+        }
+        const selectedKeys = new Set(
+            state.saSelectedSubcategories.map(s => `${String(s.section || '').toLowerCase()}::${String(s.category || '').toLowerCase()}::${String(s.subcategory || '').toLowerCase()}`)
+        );
+        if (cntEl) {
+            cntEl.textContent = state.saSelectedSubcategories.length
+                ? `(${state.saSelectedSubcategories.length} assigned)`
+                : '';
+        }
+        if (!listEl) return;
+        const { subcategories } = getMergedTaxonomyForForm();
+        const q = String(document.getElementById('sa-sub-specific-search')?.value || '').trim().toLowerCase();
+        const filtered = (q
+            ? subcategories.filter(s => s.subcategory.toLowerCase().includes(q) || s.category.toLowerCase().includes(q))
+            : subcategories
+        ).slice(0, 250);
+        if (!filtered.length) {
+            listEl.innerHTML = '<div class="col-12 text-muted py-2 text-center">No subcategories match the current filters.</div>';
+            return;
+        }
+        listEl.innerHTML = filtered.map(s => {
+            const fullKey = `${s.section}::${s.category.toLowerCase()}::${s.subcategory.toLowerCase()}`;
+            const noSecKey = `::${s.category.toLowerCase()}::${s.subcategory.toLowerCase()}`;
+            const isChecked = selectedKeys.has(fullKey) || selectedKeys.has(noSecKey);
+            const secTag = s.section === 'international' ? 'Global' : 'India';
+            return `<div class="col-md-4 col-sm-6">
+                <label class="d-flex align-items-center justify-content-between gap-1 px-2 py-1 rounded border small" style="cursor:pointer;">
+                    <span class="d-flex align-items-center gap-1 text-truncate">
+                        <input type="checkbox" class="form-check-input m-0 sa-spec-sub-chk" data-sec="${esc(s.section)}" data-cat="${esc(s.category)}" data-sub="${esc(s.subcategory)}" ${isChecked ? 'checked' : ''}>
+                        <span class="text-truncate" title="${esc(s.category)} — ${esc(s.subcategory)}">${esc(s.subcategory)}</span>
+                    </span>
+                    <span class="text-muted flex-shrink-0" style="font-size:0.7rem;">${esc(secTag)} • ${Number(s.count || 0)}</span>
+                </label>
+            </div>`;
+        }).join('');
+        listEl.querySelectorAll('.sa-spec-sub-chk').forEach(chk => {
+            chk.addEventListener('change', () => {
+                const sec = chk.dataset.sec || '';
+                const cat = chk.dataset.cat || '';
+                const sub = chk.dataset.sub || '';
+                state.saManualSubcatMode = true;
+                if (chk.checked) {
+                    if (!state.saSelectedSubcategories.some(x => String(x.section || '') === sec && String(x.category || '').toLowerCase() === cat.toLowerCase() && String(x.subcategory || '').toLowerCase() === sub.toLowerCase())) {
+                        state.saSelectedSubcategories.push({ section: sec, category: cat, subcategory: sub });
+                    }
+                } else {
+                    state.saSelectedSubcategories = state.saSelectedSubcategories.filter(x => !(String(x.section || '') === sec && String(x.category || '').toLowerCase() === cat.toLowerCase() && String(x.subcategory || '').toLowerCase() === sub.toLowerCase()));
+                }
+                renderSaSpecificSubcategories();
+            });
+        });
+    }
+
+    async function loadSuperAdminSubscriptionTaxonomy(force = false) {
+        if (!hasRole('super_admin')) return;
+        const secVal = document.getElementById('sa-sub-section')?.value || 'all';
+        const scaleVal = document.getElementById('sa-sub-scale')?.value || 'All';
+        const key = `${secVal}|${scaleVal}`;
+        if (!force && state.saTaxonomyCache && state.saTaxonomyKey === key) {
+            renderSaCategoryPicker();
+            renderSaSpecificSubcategories();
+            return;
+        }
+        try {
+            const res = await apiFetch(`/api/superadmin/subscription-taxonomy?section=${encodeURIComponent(secVal)}&scale=${encodeURIComponent(scaleVal)}`);
+            state.saTaxonomyCache = res;
+            state.saTaxonomyKey = key;
+            renderSaCategoryPicker();
+            renderSaSpecificSubcategories();
+        } catch (_e) {}
     }
 
     function renderSubscriptionDropdownAndTable(users, highlightUid = null) {
@@ -2056,7 +2282,12 @@
                 const secLabel = secRaw === 'indian' ? 'India Only' : (secRaw === 'international' ? 'Global Only' : 'All');
                 const secCls = secRaw === 'indian' ? 'bg-primary-subtle text-primary' : (secRaw === 'international' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-dark');
                 const ideasNum = Number(s.max_ideas || 0);
-                const ideasTxt = ideasNum > 0 ? `${ideasNum.toLocaleString()} Ideas` : 'Unlimited';
+                const subcatsList = Array.isArray(s.allowed_subcategories) ? s.allowed_subcategories : [];
+                const catsList = Array.isArray(s.allowed_categories) ? s.allowed_categories : [];
+                const catTxt = catsList.length ? (catsList.length === 1 ? catsList[0] : `${catsList.length} Categories`) : 'All';
+                const ideasTxt = ideasNum > 0
+                    ? `${ideasNum.toLocaleString()} Subcategories`
+                    : (subcatsList.length > 0 ? `${subcatsList.length} Selected` : 'Unlimited');
                 const rowHighlight = highlightUid && Number(u.id) === Number(highlightUid) ? 'table-info' : '';
                 return `<tr id="sa-sub-row-${Number(u.id)}" class="${rowHighlight}">
                     <td>#${Number(u.id)}</td>
@@ -2065,11 +2296,12 @@
                     <td><span class="badge bg-info-subtle text-info text-uppercase">${esc(s.plan_tier || 'free')}</span></td>
                     <td><span class="badge ${s.status === 'active' ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning'} text-capitalize">${esc(s.status || 'active')}</span></td>
                     <td><span class="badge ${secCls}">${esc(secLabel)}</span></td>
+                    <td class="small" title="${esc(catsList.join(', ') || 'All Categories')}">${esc(catTxt)}</td>
                     <td>${esc(s.allowed_scale || 'All')}</td>
-                    <td class="fw-semibold ${ideasNum > 0 ? 'text-warning' : ''}">${esc(ideasTxt)}</td>
+                    <td class="fw-semibold ${ideasNum > 0 || subcatsList.length > 0 ? 'text-warning' : ''}">${esc(ideasTxt)}</td>
                     <td><button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="window.AuthPortal.selectSubscriptionUser(${Number(u.id)})">Select</button></td>
                 </tr>`;
-            }).join('') || '<tr><td colspan="9" class="text-center text-muted py-3">No database users found.</td></tr>';
+            }).join('') || '<tr><td colspan="10" class="text-center text-muted py-3">No database users found.</td></tr>';
             if (highlightUid) {
                 document.getElementById(`sa-sub-row-${Number(highlightUid)}`)?.scrollIntoView({ block: 'nearest' });
             }
@@ -2089,7 +2321,7 @@
             }
             const subTbody = document.getElementById('sa-subs-tbody');
             if (subTbody) {
-                subTbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
+                subTbody.innerHTML = `<tr><td colspan="10" class="text-center text-danger py-3">${esc(err.message)}</td></tr>`;
             }
             if (msgEl) {
                 msgEl.className = 'text-danger';
@@ -2150,7 +2382,7 @@
                 }
                 const subTbody = document.getElementById('sa-subs-tbody');
                 if (subTbody) {
-                    subTbody.innerHTML = `<tr><td colspan="9" class="text-danger text-center py-3">${esc(err.message)}</td></tr>`;
+                    subTbody.innerHTML = `<tr><td colspan="10" class="text-danger text-center py-3">${esc(err.message)}</td></tr>`;
                 }
             }
         });
@@ -2184,6 +2416,7 @@
                 apiFetch('/api/superadmin/settings'),
                 loadSuperAdminUsers(),
                 loadSuperAdminLogs(),
+                loadSuperAdminSubscriptionTaxonomy(),
             ]);
             const ov = results[0].status === 'fulfilled' ? results[0].value : null;
             const rolesRes = results[1].status === 'fulfilled' ? results[1].value : null;
@@ -2925,8 +3158,80 @@
 
         document.querySelector('[data-bs-target="#sa-tab-subs"]')?.addEventListener('shown.bs.tab', () => {
             refreshSubscriptionUsersFromDb();
+            loadSuperAdminSubscriptionTaxonomy();
         });
         document.getElementById('sa-sub-userid')?.addEventListener('change', syncSubFormFromSelectedUser);
+        document.getElementById('sa-sub-section')?.addEventListener('change', () => {
+            loadSuperAdminSubscriptionTaxonomy();
+        });
+        document.getElementById('sa-sub-scale')?.addEventListener('change', () => {
+            loadSuperAdminSubscriptionTaxonomy();
+        });
+        document.getElementById('sa-sub-cat-btn')?.addEventListener('click', async e => {
+            e.stopPropagation();
+            const panel = document.getElementById('sa-sub-cat-panel');
+            const btn = document.getElementById('sa-sub-cat-btn');
+            if (!panel) return;
+            const willOpen = panel.classList.contains('d-none');
+            panel.classList.toggle('d-none');
+            if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (willOpen) {
+                if (!state.saTaxonomyCache) {
+                    await loadSuperAdminSubscriptionTaxonomy(true);
+                } else {
+                    renderSaCategoryPicker();
+                }
+                document.getElementById('sa-sub-cat-search')?.focus();
+            }
+        });
+        document.getElementById('sa-sub-cat-done')?.addEventListener('click', e => {
+            e.stopPropagation();
+            document.getElementById('sa-sub-cat-panel')?.classList.add('d-none');
+            document.getElementById('sa-sub-cat-btn')?.setAttribute('aria-expanded', 'false');
+        });
+        document.getElementById('sa-sub-cat-select-all')?.addEventListener('click', e => {
+            e.stopPropagation();
+            const { categories } = getMergedTaxonomyForForm();
+            const q = String(document.getElementById('sa-sub-cat-search')?.value || '').trim().toLowerCase();
+            const filtered = q ? categories.filter(c => c.name.toLowerCase().includes(q)) : categories;
+            const existing = new Set(state.saSelectedCategories.map(x => x.toLowerCase()));
+            filtered.forEach(c => {
+                if (!existing.has(c.name.toLowerCase())) {
+                    state.saSelectedCategories.push(c.name);
+                    existing.add(c.name.toLowerCase());
+                }
+            });
+            renderSaCategoryPicker();
+            renderSaSpecificSubcategories();
+        });
+        document.getElementById('sa-sub-cat-search')?.addEventListener('input', renderSaCategoryPicker);
+        document.getElementById('sa-sub-cat-clear')?.addEventListener('click', e => {
+            e.stopPropagation();
+            state.saSelectedCategories = [];
+            renderSaCategoryPicker();
+            renderSaSpecificSubcategories();
+        });
+        document.getElementById('sa-sub-specific-btn')?.addEventListener('click', () => {
+            const panel = document.getElementById('sa-sub-specific-panel');
+            if (!panel) return;
+            panel.classList.toggle('d-none');
+            if (!panel.classList.contains('d-none')) {
+                renderSaSpecificSubcategories();
+            }
+        });
+        document.getElementById('sa-sub-specific-search')?.addEventListener('input', renderSaSpecificSubcategories);
+        document.getElementById('sa-sub-specific-auto-btn')?.addEventListener('click', () => {
+            state.saManualSubcatMode = false;
+            state.saSelectedSubcategories = [];
+            renderSaSpecificSubcategories();
+        });
+        document.addEventListener('click', e => {
+            const panel = document.getElementById('sa-sub-cat-panel');
+            const btn = document.getElementById('sa-sub-cat-btn');
+            if (panel && !panel.classList.contains('d-none') && !panel.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                panel.classList.add('d-none');
+            }
+        });
         document.getElementById('sa-sub-maxideas')?.addEventListener('change', e => {
             const customEl = document.getElementById('sa-sub-maxideas-custom');
             if (!customEl) return;
@@ -2959,30 +3264,43 @@
                 saveBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Saving...';
             }
             try {
+                const payload = {
+                    plan_tier: document.getElementById('sa-sub-tier').value,
+                    status: document.getElementById('sa-sub-status').value,
+                    allowed_scale: allowedScale,
+                    allowed_section: allowedSection,
+                    max_ideas: maxIdeas,
+                    allowed_categories: state.saSelectedCategories,
+                };
+                if (state.saManualSubcatMode) {
+                    payload.allowed_subcategories = state.saSelectedSubcategories;
+                }
                 const saveRes = await apiFetch(`/api/superadmin/users/${uid}/subscription`, {
                     method: 'PUT',
-                    body: JSON.stringify({
-                        plan_tier: document.getElementById('sa-sub-tier').value,
-                        status: document.getElementById('sa-sub-status').value,
-                        allowed_scale: allowedScale,
-                        allowed_section: allowedSection,
-                        max_ideas: maxIdeas,
-                    }),
+                    body: JSON.stringify(payload),
                 });
                 const savedSub = saveRes?.subscription || {};
                 const savedScale = savedSub.allowed_scale || allowedScale;
                 const savedSec = String(savedSub.allowed_section || allowedSection).toLowerCase();
                 const secName = savedSec === 'indian' ? 'India Only' : (savedSec === 'international' ? 'Global Only' : 'All');
                 const savedMaxIdeas = Number(savedSub.max_ideas !== undefined ? savedSub.max_ideas : maxIdeas);
+                const savedCatsCnt = Array.isArray(savedSub.allowed_categories) ? savedSub.allowed_categories.length : 0;
+                const savedSubcatsCnt = Array.isArray(savedSub.allowed_subcategories) ? savedSub.allowed_subcategories.length : 0;
+                state.saSelectedSubcategories = Array.isArray(savedSub.allowed_subcategories) ? [...savedSub.allowed_subcategories] : [];
+                state.saManualSubcatMode = false;
+                renderSaSpecificSubcategories();
                 const cachedUser = state.saUsersCache.find(u => Number(u.id) === uid);
                 if (cachedUser) {
                     cachedUser.subscription = savedSub;
                     renderSubscriptionDropdownAndTable(state.saUsersCache, uid);
                 }
                 if (msgEl) {
-                    const ideaText = savedMaxIdeas > 0 ? `${savedMaxIdeas.toLocaleString()} ideas` : 'Unlimited ideas';
+                    const ideaText = savedMaxIdeas > 0
+                        ? `${savedMaxIdeas.toLocaleString()} subcategories (${savedSubcatsCnt} active)`
+                        : (savedSubcatsCnt > 0 ? `${savedSubcatsCnt} selected subcategories` : 'Unlimited subcategories');
+                    const catText = savedCatsCnt > 0 ? `${savedCatsCnt} categories` : 'All categories';
                     msgEl.className = 'text-success';
-                    msgEl.textContent = `Subscription updated for User #${uid} (Section: ${secName}, Scale: ${savedScale}, Limit: ${ideaText}).`;
+                    msgEl.textContent = `Subscription updated for User #${uid} (Section: ${secName}, Category: ${catText}, Scale: ${savedScale}, Subcategory: ${ideaText}).`;
                 }
                 await refreshSubscriptionUsersFromDb(uid);
             } catch (err) {

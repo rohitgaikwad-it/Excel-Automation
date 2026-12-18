@@ -35,6 +35,86 @@ from database.mysql_pool import get_mysql_pool
 
 logger = logging.getLogger("business_matrix.international_db")
 
+
+def append_subscription_acl_clauses(
+    clauses: List[str],
+    params: List[Any],
+    allowed_categories: Optional[List[str]] = None,
+    allowed_pairs: Optional[List[Tuple[str, str]]] = None,
+) -> None:
+    """Append SQL WHERE clauses enforcing subscription category & (category, subcategory) ACLs."""
+    if allowed_categories is not None:
+        clean_cats = [str(c or "").strip().lower() for c in allowed_categories if str(c or "").strip()]
+        if not clean_cats:
+            clauses.append("1 = 0")
+        else:
+            ph_list = ", ".join(["{ph}"] * len(clean_cats))
+            clauses.append(f"LOWER(TRIM(category)) IN ({ph_list})")
+            params.extend(clean_cats)
+    if allowed_pairs is not None:
+        clean_pairs = [
+            (str(cat or "").strip().lower(), str(sub or "").strip().lower())
+            for cat, sub in allowed_pairs
+            if str(sub or "").strip()
+        ]
+        if not clean_pairs:
+            clauses.append("1 = 0")
+        else:
+            pair_sqls: List[str] = []
+            for cat_l, sub_l in clean_pairs:
+                if cat_l:
+                    pair_sqls.append("(LOWER(TRIM(category)) = {ph} AND LOWER(TRIM(subcategory)) = {ph})")
+                    params.extend([cat_l, sub_l])
+                else:
+                    pair_sqls.append("LOWER(TRIM(subcategory)) = {ph}")
+                    params.append(sub_l)
+            clauses.append("(" + " OR ".join(pair_sqls) + ")")
+
+
+def pick_round_robin_subcategories(
+    rows: List[Dict[str, Any]],
+    limit: int,
+    section: str,
+) -> List[Dict[str, str]]:
+    """Select up to `limit` distinct (category, subcategory) pairs distributed evenly across categories."""
+    cap = max(0, int(limit or 0))
+    if cap <= 0 or not rows:
+        return []
+    buckets: Dict[str, List[Dict[str, Any]]] = {}
+    cat_order: List[str] = []
+    for row in rows:
+        cat = str(row.get("category") or "").strip()
+        sub = str(row.get("subcategory") or "").strip()
+        if not cat or not sub:
+            continue
+        key = cat.lower()
+        if key not in buckets:
+            buckets[key] = []
+            cat_order.append(key)
+        buckets[key].append(row)
+
+    picked: List[Dict[str, str]] = []
+    seen_pairs: Set[Tuple[str, str]] = set()
+    idx = 0
+    while len(picked) < cap:
+        progressed = False
+        for key in cat_order:
+            if idx < len(buckets[key]):
+                row = buckets[key][idx]
+                cat = str(row["category"]).strip()
+                sub = str(row["subcategory"]).strip()
+                pair_k = (cat.lower(), sub.lower())
+                if pair_k not in seen_pairs:
+                    seen_pairs.add(pair_k)
+                    picked.append({"section": section, "category": cat, "subcategory": sub})
+                    progressed = True
+                    if len(picked) >= cap:
+                        break
+        if not progressed:
+            break
+        idx += 1
+    return picked
+
 try:
     from sqlalchemy import create_engine, func, select, text
     from sqlalchemy.orm import sessionmaker
@@ -992,22 +1072,37 @@ class InternationalDatabaseManager:
             )
             return self._cache_set("sectors_summary", [dict(r) for r in cur.fetchall()])
 
-    def query_categories_summary(self, sector_filter: str = "", only_active: bool = False) -> List[Dict[str, Any]]:
-        cache_key = f"intl_cats:{sector_filter}:{only_active}"
+    def query_categories_summary(
+        self,
+        sector_filter: str = "",
+        only_active: bool = False,
+        scale_filter: str = "All",
+    ) -> List[Dict[str, Any]]:
+        scale_clean = str(scale_filter or "All").strip() or "All"
+        cache_key = f"intl_cats:{sector_filter}:{only_active}:{scale_clean}"
         cached = self._cache_get(cache_key)
         if cached is not None:
             return cached
         with self._dbapi_tx() as (cur, ph):
             clauses: List[str] = []
             params: List[Any] = []
+            ic_clauses: List[str] = []
+            ic_params: List[Any] = []
+            if scale_clean and scale_clean != "All":
+                ic_clauses.append(f"LOWER(business_type) LIKE {ph}")
+                ic_params.append(f"%{scale_clean.lower()}%")
             if sector_filter and sector_filter != "All":
                 clauses.append(f"es.name = {ph}")
                 params.append(sector_filter)
+            ic_where = f"WHERE {' AND '.join(ic_clauses)}" if ic_clauses else ""
             where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-            join_type = "JOIN" if only_active else "LEFT JOIN"
+            join_type = "JOIN" if (only_active or (scale_clean and scale_clean != "All")) else "LEFT JOIN"
             cur.execute(
                 f"""SELECT bc.id, bc.name AS category, es.name AS economic_sector, bc.source_scope,
-                    COALESCE(sc.subcategories_count, 0) AS subcategories_count,
+                    CASE WHEN {1 if (scale_clean and scale_clean != 'All') else 0} = 1
+                        THEN COALESCE(ic.subcategories_count, 0)
+                        ELSE COALESCE(sc.subcategories_count, 0)
+                    END AS subcategories_count,
                     COALESCE(ic.international_ideas_count, 0) AS international_ideas_count
                 FROM business_categories bc
                 JOIN economic_sectors es ON es.id = bc.sector_id
@@ -1017,13 +1112,16 @@ class InternationalDatabaseManager:
                     GROUP BY category_id
                 ) sc ON sc.category_id = bc.id
                 {join_type} (
-                    SELECT category_id, COUNT(*) AS international_ideas_count
+                    SELECT category_id,
+                        COUNT(*) AS international_ideas_count,
+                        COUNT(DISTINCT subcategory_id) AS subcategories_count
                     FROM international_business_ideas
+                    {ic_where}
                     GROUP BY category_id
                 ) ic ON ic.category_id = bc.id
                 {where_sql}
                 ORDER BY international_ideas_count DESC, bc.name ASC""",
-                tuple(params),
+                tuple(ic_params + params),
             )
             return self._cache_set(
                 cache_key,
@@ -1118,12 +1216,18 @@ class InternationalDatabaseManager:
         search: str = "",
         limit: int = 200,
         offset: int = 0,
+        scale_filter: str = "All",
+        allowed_categories: Optional[List[str]] = None,
+        allowed_pairs: Optional[List[Tuple[str, str]]] = None,
     ) -> Dict[str, Any]:
         search_clean = str(search or "").strip()
-        cache_key = f"intl_subs_p:{sector_filter}:{category_filter}:{search_clean}:{limit}:{offset}"
-        cached = self._cache_get(cache_key)
-        if cached is not None:
-            return cached
+        scale_clean = str(scale_filter or "All").strip() or "All"
+        has_acl = allowed_categories is not None or allowed_pairs is not None
+        cache_key = f"intl_subs_p:{sector_filter}:{category_filter}:{search_clean}:{scale_clean}:{limit}:{offset}"
+        if not has_acl:
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                return cached
 
         clauses: List[str] = ["subcategory IS NOT NULL", "subcategory <> ''"]
         params: List[Any] = []
@@ -1131,12 +1235,16 @@ class InternationalDatabaseManager:
             clauses.append("economic_sector = {ph}")
             params.append(sector_filter)
         if category_filter and category_filter != "All":
-            clauses.append("category = {ph}")
+            clauses.append("LOWER(TRIM(category)) = LOWER(TRIM({ph}))")
             params.append(category_filter)
+        if scale_clean and scale_clean != "All":
+            clauses.append("LOWER(business_type) LIKE {ph}")
+            params.append(f"%{scale_clean.lower()}%")
         if search_clean:
             like = f"%{search_clean}%"
             clauses.append("(subcategory LIKE {ph} OR business_name LIKE {ph} OR category LIKE {ph} OR economic_sector LIKE {ph})")
             params.extend([like, like, like, like])
+        append_subscription_acl_clauses(clauses, params, allowed_categories, allowed_pairs)
 
         with self._dbapi_tx() as (cur, ph):
             where_sql = "WHERE " + " AND ".join(c.replace("{ph}", ph) for c in clauses)
@@ -1168,7 +1276,44 @@ class InternationalDatabaseManager:
                 }
                 for r in cur.fetchall()
             ]
-            return self._cache_set(cache_key, {"total": total, "count": len(rows), "subcategories": rows})
+            result = {"total": total, "count": len(rows), "subcategories": rows}
+            if has_acl:
+                return result
+            return self._cache_set(cache_key, result)
+
+    def pick_international_subcategories_for_subscription(
+        self,
+        categories_filter: Optional[List[str]] = None,
+        scale_filter: str = "All",
+        limit: int = 25,
+    ) -> List[Dict[str, str]]:
+        """Return up to `limit` Global (category, subcategory) pairs matching optional category/scale filters."""
+        cap = max(0, int(limit or 0))
+        if cap <= 0:
+            return []
+        clauses: List[str] = [
+            "category IS NOT NULL", "category <> ''",
+            "subcategory IS NOT NULL", "subcategory <> ''",
+        ]
+        params: List[Any] = []
+        if categories_filter:
+            append_subscription_acl_clauses(clauses, params, allowed_categories=categories_filter)
+        scale_clean = str(scale_filter or "All").strip()
+        if scale_clean and scale_clean != "All":
+            clauses.append("LOWER(business_type) LIKE {ph}")
+            params.append(f"%{scale_clean.lower()}%")
+        with self._dbapi_tx() as (cur, ph):
+            where_sql = "WHERE " + " AND ".join(c.replace("{ph}", ph) for c in clauses)
+            cur.execute(
+                f"""SELECT category, subcategory, COUNT(*) AS cnt
+                FROM international_business_ideas
+                {where_sql}
+                GROUP BY category, subcategory
+                ORDER BY cnt DESC, category ASC, subcategory ASC""",
+                tuple(params),
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+        return pick_round_robin_subcategories(rows, cap, "international")
 
     def get_distinct_values(self) -> Dict[str, List[str]]:
         with self._dbapi_tx() as (cur, _ph):
@@ -1325,6 +1470,8 @@ class InternationalDatabaseManager:
         sort_dir: str = "desc",
         limit: int = 25,
         offset: int = 0,
+        allowed_categories: Optional[List[str]] = None,
+        allowed_pairs: Optional[List[Tuple[str, str]]] = None,
     ) -> Dict[str, Any]:
         clauses: List[str] = []
         params: List[Any] = []
@@ -1412,6 +1559,7 @@ class InternationalDatabaseManager:
         if approval_filter and approval_filter != "All":
             clauses.append("approval_status = {ph}")
             params.append(approval_filter)
+        append_subscription_acl_clauses(clauses, params, allowed_categories, allowed_pairs)
 
         allowed_sorts = {
             "id", "sr_no", "business_name", "economic_sector", "source_country", "category",

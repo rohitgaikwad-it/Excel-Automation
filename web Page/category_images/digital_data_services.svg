@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050f24"/>
+      <stop offset="55%" stop-color="#0c1e44"/>
+      <stop offset="100%" stop-color="#102a5c"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#050f24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Dual Server Racks & Analytics Stream -->
+        <g transform="translate(88,68)">
+          <rect x="0" y="0" width="128" height="224" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+          <rect x="16" y="22" width="96" height="34" rx="6" fill="#1e293b"/>
+          <rect x="16" y="72" width="96" height="34" rx="6" fill="#1e293b"/>
+          <rect x="16" y="122" width="96" height="34" rx="6" fill="#1e293b"/>
+          <rect x="16" y="172" width="96" height="34" rx="6" fill="#1e293b"/>
+          <circle cx="32" cy="39" r="5" fill="#22c55e"/><circle cx="32" cy="89" r="5" fill="#38bdf8"/>
+          <circle cx="32" cy="139" r="5" fill="#22c55e"/><circle cx="32" cy="189" r="5" fill="#fbbf24"/>
+        </g>
+        <!-- Holographic Waveform & Data Cubes -->
+        <g transform="translate(260,82)">
+          <rect x="0" y="0" width="292" height="196" rx="16" fill="#0b1732" stroke="#60a5fa" stroke-opacity="0.45" stroke-width="2"/>
+          <path d="M26 146 Q68 92 105 118 T185 72 T266 44" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M26 164 Q82 142 128 152 T218 112 T266 96" fill="none" stroke="#2dd4bf" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 4"/>
+          <circle cx="185" cy="72" r="7" fill="#fbbf24"/><circle cx="266" cy="44" r="8" fill="#38bdf8"/>
+        </g>
+</svg>

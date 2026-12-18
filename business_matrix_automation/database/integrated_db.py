@@ -22,7 +22,11 @@ from pymysql.cursors import DictCursor
 
 from config.international_settings import DEFAULT_ECONOMIC_SECTORS, normalize_taxonomy_name
 from config.settings import BASE_DIR, UNVERIFIED_MARKER, get_settings
-from database.international_db import infer_economic_sector
+from database.international_db import (
+    append_subscription_acl_clauses,
+    infer_economic_sector,
+    pick_round_robin_subcategories,
+)
 from database.investment_utils import (
     INVESTMENT_RANGE_BOUNDS,
     matching_investment_strings,
@@ -2600,32 +2604,34 @@ class IntegratedMatrixRepository:
             "recently_added_ideas": recent_ideas,
         })
 
-    def query_india_categories(self, sector_filter: str = "All") -> List[Dict[str, Any]]:
-        cache_key = f"india_cats:{sector_filter}"
+    def query_india_categories(self, sector_filter: str = "All", scale_filter: str = "All") -> List[Dict[str, Any]]:
+        scale_clean = str(scale_filter or "All").strip() or "All"
+        cache_key = f"india_cats:{sector_filter}:{scale_clean}"
         cached = self._cache_get(cache_key)
         if cached is not None:
             return cached
+        clauses: List[str] = ["category IS NOT NULL", "category <> ''"]
+        params: List[Any] = []
+        if sector_filter and sector_filter != "All":
+            clauses.append("economic_sector = {ph}")
+            params.append(sector_filter)
+        if scale_clean and scale_clean != "All":
+            clauses.append("LOWER(scale_of_business) LIKE {ph}")
+            params.append(f"%{scale_clean.lower()}%")
         with self._tx() as (cur, ph):
-            if sector_filter and sector_filter != "All":
-                cur.execute(
-                    f"""SELECT category, economic_sector, COUNT(*) AS total_ideas,
-                        COUNT(DISTINCT subcategory) AS subcategories_count,
-                        SUM(CASE WHEN ai_implementation = 'Yes' THEN 1 ELSE 0 END) AS ai_enabled
-                    FROM business_ideas
-                    WHERE economic_sector = {ph}
-                    GROUP BY category, economic_sector
-                    ORDER BY total_ideas DESC, category ASC""",
-                    (sector_filter,),
-                )
-            else:
-                cur.execute(
-                    """SELECT category, MAX(COALESCE(economic_sector, '')) AS economic_sector, COUNT(*) AS total_ideas,
-                        COUNT(DISTINCT subcategory) AS subcategories_count,
-                        SUM(CASE WHEN ai_implementation = 'Yes' THEN 1 ELSE 0 END) AS ai_enabled
-                    FROM business_ideas
-                    GROUP BY category
-                    ORDER BY total_ideas DESC, category ASC"""
-                )
+            where_sql = "WHERE " + " AND ".join(c.replace("{ph}", ph) for c in clauses)
+            sec_expr = "economic_sector" if (sector_filter and sector_filter != "All") else "MAX(COALESCE(economic_sector, '')) AS economic_sector"
+            group_cols = "category, economic_sector" if (sector_filter and sector_filter != "All") else "category"
+            cur.execute(
+                f"""SELECT category, {sec_expr}, COUNT(*) AS total_ideas,
+                    COUNT(DISTINCT subcategory) AS subcategories_count,
+                    SUM(CASE WHEN ai_implementation = 'Yes' THEN 1 ELSE 0 END) AS ai_enabled
+                FROM business_ideas
+                {where_sql}
+                GROUP BY {group_cols}
+                ORDER BY total_ideas DESC, category ASC""",
+                tuple(params),
+            )
             return self._cache_set(
                 cache_key,
                 [
@@ -2663,12 +2669,18 @@ class IntegratedMatrixRepository:
         search: str = "",
         limit: int = 200,
         offset: int = 0,
+        scale_filter: str = "All",
+        allowed_categories: Optional[List[str]] = None,
+        allowed_pairs: Optional[List[Tuple[str, str]]] = None,
     ) -> Dict[str, Any]:
         search_clean = str(search or "").strip()
-        cache_key = f"india_subs_p:{sector_filter}:{category_filter}:{search_clean}:{limit}:{offset}"
-        cached = self._cache_get(cache_key)
-        if cached is not None:
-            return cached
+        scale_clean = str(scale_filter or "All").strip() or "All"
+        has_acl = allowed_categories is not None or allowed_pairs is not None
+        cache_key = f"india_subs_p:{sector_filter}:{category_filter}:{search_clean}:{scale_clean}:{limit}:{offset}"
+        if not has_acl:
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                return cached
 
         clauses: List[str] = ["subcategory IS NOT NULL", "subcategory <> ''"]
         params: List[Any] = []
@@ -2676,12 +2688,16 @@ class IntegratedMatrixRepository:
             clauses.append("economic_sector = {ph}")
             params.append(sector_filter)
         if category_filter and category_filter != "All":
-            clauses.append("category = {ph}")
+            clauses.append("LOWER(TRIM(category)) = LOWER(TRIM({ph}))")
             params.append(category_filter)
+        if scale_clean and scale_clean != "All":
+            clauses.append("LOWER(scale_of_business) LIKE {ph}")
+            params.append(f"%{scale_clean.lower()}%")
         if search_clean:
             like = f"%{search_clean}%"
             clauses.append("(subcategory LIKE {ph} OR business_name LIKE {ph} OR category LIKE {ph} OR economic_sector LIKE {ph})")
             params.extend([like, like, like, like])
+        append_subscription_acl_clauses(clauses, params, allowed_categories, allowed_pairs)
 
         with self._tx() as (cur, ph):
             where_sql = "WHERE " + " AND ".join(c.replace("{ph}", ph) for c in clauses)
@@ -2704,7 +2720,44 @@ class IntegratedMatrixRepository:
                 tuple(q_params),
             )
             rows = [dict(r) for r in cur.fetchall()]
-            return self._cache_set(cache_key, {"total": total, "count": len(rows), "subcategories": rows})
+            result = {"total": total, "count": len(rows), "subcategories": rows}
+            if has_acl:
+                return result
+            return self._cache_set(cache_key, result)
+
+    def pick_india_subcategories_for_subscription(
+        self,
+        categories_filter: Optional[List[str]] = None,
+        scale_filter: str = "All",
+        limit: int = 25,
+    ) -> List[Dict[str, str]]:
+        """Return up to `limit` India (category, subcategory) pairs matching optional category/scale filters."""
+        cap = max(0, int(limit or 0))
+        if cap <= 0:
+            return []
+        clauses: List[str] = [
+            "category IS NOT NULL", "category <> ''",
+            "subcategory IS NOT NULL", "subcategory <> ''",
+        ]
+        params: List[Any] = []
+        if categories_filter:
+            append_subscription_acl_clauses(clauses, params, allowed_categories=categories_filter)
+        scale_clean = str(scale_filter or "All").strip()
+        if scale_clean and scale_clean != "All":
+            clauses.append("LOWER(scale_of_business) LIKE {ph}")
+            params.append(f"%{scale_clean.lower()}%")
+        with self._tx() as (cur, ph):
+            where_sql = "WHERE " + " AND ".join(c.replace("{ph}", ph) for c in clauses)
+            cur.execute(
+                f"""SELECT category, subcategory, COUNT(*) AS cnt
+                FROM business_ideas
+                {where_sql}
+                GROUP BY category, subcategory
+                ORDER BY cnt DESC, category ASC, subcategory ASC""",
+                tuple(params),
+            )
+            rows = [dict(r) for r in cur.fetchall()]
+        return pick_round_robin_subcategories(rows, cap, "india")
 
     def query_india_locations(self) -> Dict[str, Any]:
         cached = self._cache_get("india_locations")
@@ -2827,6 +2880,8 @@ class IntegratedMatrixRepository:
         sort_dir: str = "desc",
         limit: int = 25,
         offset: int = 0,
+        allowed_categories: Optional[List[str]] = None,
+        allowed_pairs: Optional[List[Tuple[str, str]]] = None,
     ) -> Dict[str, Any]:
         clauses: List[str] = []
         params: List[Any] = []
@@ -2912,6 +2967,7 @@ class IntegratedMatrixRepository:
         if batch_id_filter.strip():
             clauses.append("id IN (SELECT id FROM business_ideas WHERE batch_id = {ph})")
             params.append(batch_id_filter.strip())
+        append_subscription_acl_clauses(clauses, params, allowed_categories, allowed_pairs)
 
         allowed_sorts = {
             "id", "sr_no", "business_name", "economic_sector", "category", "subcategory",

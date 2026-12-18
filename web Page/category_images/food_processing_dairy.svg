@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0a1826"/>
+      <stop offset="55%" stop-color="#122b3e"/>
+      <stop offset="100%" stop-color="#193c4f"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0a1826" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Stainless Dairy Milk Cans & Golden Grain -->
+        <g transform="translate(120,96)">
+          <rect x="18" y="54" width="96" height="138" rx="14" fill="#cbd5e1" stroke="#38bdf8" stroke-width="2"/>
+          <rect x="34" y="24" width="64" height="32" rx="6" fill="#94a3b8"/>
+          <rect x="18" y="106" width="96" height="40" fill="#38bdf8" opacity="0.28"/>
+        </g>
+        <g transform="translate(290,78)">
+          <rect x="16" y="42" width="128" height="168" rx="16" fill="#0f172a" stroke="#34d399" stroke-width="2.5"/>
+          <path d="M80 188 L80 68" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="62" cy="112" rx="14" ry="8" transform="rotate(-35 62 112)" fill="#fde68a"/>
+          <ellipse cx="98" cy="112" rx="14" ry="8" transform="rotate(35 98 112)" fill="#fde68a"/>
+          <ellipse cx="62" cy="144" rx="14" ry="8" transform="rotate(-35 62 144)" fill="#fbbf24"/>
+          <ellipse cx="98" cy="144" rx="14" ry="8" transform="rotate(35 98 144)" fill="#fbbf24"/>
+        </g>
+</svg>

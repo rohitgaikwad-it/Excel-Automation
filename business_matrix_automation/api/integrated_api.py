@@ -17,12 +17,17 @@ from starlette.routing import Route
 
 from api.auth_routes import (
     AuthGuard,
+    annotate_subcategory_list_with_acl,
+    apply_user_category_constraints,
     apply_user_stats_constraints,
+    check_idea_record_access,
+    check_subscription_filter_access,
     check_user_section_access,
     clamp_idea_results,
     clamp_subcategory_results,
     extract_client_ip,
     extract_user_agent,
+    resolve_subscription_acl,
     resolve_user_idea_constraints,
 )
 from automation.direct_automation import DirectAutomationManager, normalize_target_section
@@ -119,6 +124,27 @@ def create_integrated_routes(
             return FileResponse(str(bg_file), media_type="image/jpeg", headers=no_cache_headers)
         return Response(b"", status_code=404)
 
+    async def serve_category_image(request: Request) -> Response:
+        raw_name = str(request.path_params.get("filename") or "").strip()
+        if not raw_name or "/" in raw_name or "\\" in raw_name or ".." in raw_name:
+            return Response(b"", status_code=404)
+        cat_dir = (site_dir / "category_images").resolve()
+        target = (cat_dir / raw_name).resolve()
+        if not target.is_relative_to(cat_dir) or not target.is_file():
+            return Response(b"", status_code=404)
+        ext = target.suffix.lower()
+        media_map = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".svg": "image/svg+xml",
+        }
+        media_type = media_map.get(ext)
+        if not media_type:
+            return Response(b"", status_code=404)
+        return FileResponse(str(target), media_type=media_type, headers=no_cache_headers)
+
     async def serve_legacy_portal(_request: Request) -> HTMLResponse:
         return HTMLResponse(fallback_html or "<h1>Legacy Portal Unavailable</h1>")
 
@@ -139,7 +165,7 @@ def create_integrated_routes(
         return JSONResponse({"sectors": sectors})
 
     async def get_categories(request: Request) -> JSONResponse:
-        _user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
+        user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
         if denied:
             return denied
         qp = request.query_params
@@ -148,7 +174,10 @@ def create_integrated_routes(
             sector_filter=qp.get("sector", "All"),
             search=qp.get("search", ""),
         )
-        return JSONResponse({"count": len(cats), "categories": cats})
+        clamped = await asyncio.to_thread(
+            apply_user_category_constraints, auth_repo, user, cats, section="india", repo=repo
+        )
+        return JSONResponse({"count": len(clamped), "categories": clamped})
 
     async def create_category(request: Request) -> JSONResponse:
         user, denied = await asyncio.to_thread(
@@ -190,13 +219,33 @@ def create_integrated_routes(
         qp = request.query_params
         req_limit = max(1, min(50000, int(qp.get("limit", 200))))
         req_offset = max(0, int(qp.get("offset", 0)))
+        cat = qp.get("category", "All")
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_repo, user, "All", req_limit, req_offset
+            resolve_user_idea_constraints, auth_repo, user, "All", req_limit, req_offset, section="india", repo=repo
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, category=cat)
+        if cat_err:
+            return cat_err
         subs = repo.query_subcategories_detailed(
-            category_filter=qp.get("category", "All"),
+            category_filter=cat,
             search=qp.get("search", ""),
         )
+        if acl.get("restricted"):
+            allowed_cats = acl.get("allowed_cat_set") or set()
+            allowed_pairs = acl.get("allowed_pair_set") or set()
+            has_pairs = acl.get("allowed_pairs") is not None
+            subs = [
+                s for s in subs
+                if (
+                    (not allowed_cats or str(s.get("category") or "").strip().lower() in allowed_cats)
+                    and (
+                        not has_pairs
+                        or (str(s.get("category") or "").strip().lower(), str(s.get("name") or s.get("subcategory") or "").strip().lower()) in allowed_pairs
+                        or ("", str(s.get("name") or s.get("subcategory") or "").strip().lower()) in allowed_pairs
+                    )
+                )
+            ]
         total = len(subs)
         sliced = subs[constraints["query_offset"] : constraints["query_offset"] + constraints["query_limit"]]
         return JSONResponse(
@@ -247,8 +296,12 @@ def create_integrated_routes(
         req_limit = max(1, min(500, int(qp.get("limit", 50))))
         req_offset = max(0, int(qp.get("offset", 0)))
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), req_limit, req_offset
+            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), req_limit, req_offset, section="india", repo=repo
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, qp.get("category", "All"), qp.get("subcategory", "All"))
+        if cat_err:
+            return cat_err
         res = repo.query_business_ideas_detailed(
             search=qp.get("search", ""),
             sector_filter=qp.get("sector", "All"),
@@ -262,6 +315,24 @@ def create_integrated_routes(
             limit=constraints["query_limit"],
             offset=constraints["query_offset"],
         )
+        if acl.get("restricted"):
+            allowed_cats = acl.get("allowed_cat_set") or set()
+            allowed_pairs = acl.get("allowed_pair_set") or set()
+            has_pairs = acl.get("allowed_pairs") is not None
+            filtered_items = [
+                it for it in (res.get("items") or [])
+                if (
+                    (not allowed_cats or str(it.get("category") or "").strip().lower() in allowed_cats)
+                    and (
+                        not has_pairs
+                        or (str(it.get("category") or "").strip().lower(), str(it.get("subcategory") or "").strip().lower()) in allowed_pairs
+                        or ("", str(it.get("subcategory") or "").strip().lower()) in allowed_pairs
+                    )
+                )
+            ]
+            res["items"] = filtered_items
+            res["total"] = len(filtered_items)
+            res["count"] = len(filtered_items)
         return JSONResponse(clamp_idea_results(res, constraints))
 
     async def create_business_idea(request: Request) -> JSONResponse:
@@ -555,7 +626,7 @@ def create_integrated_routes(
         if sec_err:
             return sec_err
         data = await asyncio.to_thread(repo.get_india_statistics)
-        clamped = await asyncio.to_thread(apply_user_stats_constraints, auth_repo, user, data)
+        clamped = await asyncio.to_thread(apply_user_stats_constraints, auth_repo, user, data, section="india", repo=repo)
         return JSONResponse(clamped)
 
     async def india_ideas(request: Request) -> JSONResponse:
@@ -569,8 +640,12 @@ def create_integrated_routes(
         req_limit = max(1, min(500, int(qp.get("limit", 25))))
         req_offset = max(0, int(qp.get("offset", 0)))
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), req_limit, req_offset
+            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), req_limit, req_offset, section="india", repo=repo
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, qp.get("category", "All"), qp.get("subcategory", "All"))
+        if cat_err:
+            return cat_err
         res = await asyncio.to_thread(
             repo.query_india_ideas_filtered,
             search=qp.get("search", ""),
@@ -592,6 +667,8 @@ def create_integrated_routes(
             sort_dir=qp.get("sort_dir", "desc"),
             limit=constraints["query_limit"],
             offset=constraints["query_offset"],
+            allowed_categories=acl.get("allowed_categories"),
+            allowed_pairs=acl.get("allowed_pairs"),
         )
         return JSONResponse(clamp_idea_results(res, constraints))
 
@@ -606,6 +683,10 @@ def create_integrated_routes(
         item = await asyncio.to_thread(repo.get_business_idea_by_id, idea_id)
         if item is None:
             return JSONResponse({"error": f"Indian business idea #{idea_id} not found."}, status_code=404)
+        acl = await asyncio.to_thread(resolve_subscription_acl, auth_repo, user, section="india", repo=repo)
+        rec_err = check_idea_record_access(acl, item, section="india")
+        if rec_err:
+            return rec_err
         return JSONResponse(item)
 
     async def india_categories(request: Request) -> JSONResponse:
@@ -615,9 +696,29 @@ def create_integrated_routes(
         sec_err = await asyncio.to_thread(check_user_section_access, auth_repo, user, "indian")
         if sec_err:
             return sec_err
-        sector = request.query_params.get("sector", "All")
-        cats = await asyncio.to_thread(repo.query_india_categories, sector_filter=sector)
-        return JSONResponse({"count": len(cats), "categories": cats})
+        qp = request.query_params
+        sector = qp.get("sector", "All")
+        include_locked = qp.get("include_locked", "").lower() in {"1", "true", "yes"}
+        constraints = await asyncio.to_thread(
+            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), 500, 0, section="india", repo=repo
+        )
+        acl = constraints.get("acl") or {}
+        query_scale = "All" if (include_locked and acl.get("restricted")) else constraints["scale_filter"]
+        cats = await asyncio.to_thread(
+            repo.query_india_categories,
+            sector_filter=sector,
+            scale_filter=query_scale,
+        )
+        clamped = await asyncio.to_thread(
+            apply_user_category_constraints,
+            auth_repo,
+            user,
+            cats,
+            section="india",
+            repo=repo,
+            include_locked=include_locked,
+        )
+        return JSONResponse({"count": len(clamped), "categories": clamped, "allowed_scale": constraints.get("allowed_scale", "All")})
 
     async def india_subcategories(request: Request) -> JSONResponse:
         user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
@@ -630,11 +731,28 @@ def create_integrated_routes(
         sector = qp.get("sector", "All")
         cat = qp.get("category", "All")
         search = qp.get("search", "")
+        include_locked = qp.get("include_locked", "").lower() in {"1", "true", "yes"}
         limit = max(1, min(50000, int(qp.get("limit", 200))))
         offset = max(0, int(qp.get("offset", 0)))
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_repo, user, "All", limit, offset
+            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), limit, offset, section="india", repo=repo
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, category=cat)
+        if cat_err:
+            return cat_err
+        if include_locked and acl.get("restricted") and cat and cat != "All":
+            all_res = await asyncio.to_thread(
+                repo.query_india_subcategories_paginated,
+                sector_filter=sector,
+                category_filter=cat,
+                search="",
+                limit=5000,
+                offset=0,
+                scale_filter=constraints["scale_filter"],
+            )
+            annotated = annotate_subcategory_list_with_acl(all_res.get("subcategories") or [], acl, category_name=cat, search=search)
+            return JSONResponse(annotated)
         res = await asyncio.to_thread(
             repo.query_india_subcategories_paginated,
             sector_filter=sector,
@@ -642,7 +760,13 @@ def create_integrated_routes(
             search=search,
             limit=constraints["query_limit"],
             offset=constraints["query_offset"],
+            scale_filter=constraints["scale_filter"],
+            allowed_categories=acl.get("allowed_categories"),
+            allowed_pairs=acl.get("allowed_pairs"),
         )
+        for row in (res.get("subcategories") or []):
+            if isinstance(row, dict):
+                row["locked"] = False
         return JSONResponse(clamp_subcategory_results(res, constraints))
 
     async def india_locations(request: Request) -> JSONResponse:
@@ -773,12 +897,16 @@ def create_integrated_routes(
             )
         )
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), 250000, 0
+            resolve_user_idea_constraints, auth_repo, user, qp.get("scale", "All"), 250000, 0, section="india", repo=repo
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, qp.get("category", "All"), qp.get("subcategory", "All"))
+        if cat_err:
+            return cat_err
         has_plan_constraint = bool(
             user
             and user.get("role") == "user"
-            and (constraints.get("max_ideas", 0) > 0 or str(constraints.get("allowed_scale", "All")).lower() != "all")
+            and (constraints.get("max_ideas", 0) > 0 or str(constraints.get("allowed_scale", "All")).lower() != "all" or acl.get("restricted"))
         )
         if not has_filter and not has_plan_constraint:
             return JSONResponse(
@@ -805,6 +933,8 @@ def create_integrated_routes(
             sort_by=qp.get("sort_by", "id"),
             sort_dir=qp.get("sort_dir", "desc"),
             limit=constraints["query_limit"],
+            allowed_categories=acl.get("allowed_categories"),
+            allowed_pairs=acl.get("allowed_pairs"),
         )
         _log_act(user, request, "filtered_excel_downloaded", "Downloaded filtered Indian Business Ideas Excel")
         return Response(
@@ -826,7 +956,9 @@ def create_integrated_routes(
         if intl_db is None:
             return JSONResponse({"total_international_ideas": 0})
         data = await asyncio.to_thread(intl_db.get_international_statistics)
-        clamped = await asyncio.to_thread(apply_user_stats_constraints, auth_repo, user, data)
+        clamped = await asyncio.to_thread(
+            apply_user_stats_constraints, auth_repo, user, data, section="international", intl_db=intl_db
+        )
         return JSONResponse(clamped)
 
     async def international_validate(request: Request) -> JSONResponse:
@@ -1443,6 +1575,7 @@ def create_integrated_routes(
         Route("/auth_portal.js", serve_auth_portal_js, methods=["GET"]),
         Route("/business_matrix_bg.jpg", serve_bg_image, methods=["GET"]),
         Route("/knowletive_print_bg.jpg", serve_print_bg_image, methods=["GET"]),
+        Route("/category_images/{filename:str}", serve_category_image, methods=["GET"]),
         Route("/legacy-portal", serve_legacy_portal, methods=["GET"]),
         Route("/api/dashboard/statistics", dashboard_statistics, methods=["GET"]),
         Route("/api/sectors", get_sectors, methods=["GET"]),

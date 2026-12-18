@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#071022"/>
+      <stop offset="55%" stop-color="#0e2047"/>
+      <stop offset="100%" stop-color="#132b5e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="52%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+      <stop offset="55%" stop-color="#2563eb" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#071022" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.92"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#glow)"/>
+  <g stroke="#3b82f6" stroke-opacity="0.14" stroke-width="1">
+    <path d="M0 300 L640 300 M0 250 L640 250 M0 200 L640 200 M0 150 L640 150 M0 100 L640 100"/>
+    <path d="M80 0 L80 360 M160 0 L160 360 M240 0 L240 360 M320 0 L320 360 M400 0 L400 360 M480 0 L480 360 M560 0 L560 360"/>
+  </g>
+  <!-- Financial Growth Bars -->
+  <g opacity="0.85">
+    <rect x="85" y="218" width="28" height="72" rx="6" fill="#1e40af"/>
+    <rect x="128" y="188" width="28" height="102" rx="6" fill="#2563eb"/>
+    <rect x="171" y="152" width="28" height="138" rx="6" fill="#0ea5e9"/>
+    <rect x="214" y="114" width="28" height="176" rx="6" fill="#38bdf8"/>
+    <path d="M82 206 L142 164 L185 138 L248 92" fill="none" stroke="url(#gold)" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="248" cy="92" r="7" fill="#fbbf24"/>
+  </g>
+  <!-- Central Security Vault Shield -->
+  <g transform="translate(300,56)">
+    <path d="M90 12 L166 42 L166 116 C166 174 128 214 90 232 C52 214 14 174 14 116 L14 42 Z" fill="url(#shield)" stroke="#bae6fd" stroke-width="2.5"/>
+    <path d="M90 30 L148 53 L148 114 C148 161 119 193 90 209 C61 193 32 161 32 114 L32 53 Z" fill="#0a1632" fill-opacity="0.72" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <rect x="64" y="102" width="52" height="44" rx="8" fill="url(#gold)"/>
+    <path d="M74 102 L74 86 A16 16 0 0 1 106 86 L106 102" fill="none" stroke="#fde68a" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="90" cy="122" r="6" fill="#0a1632"/>
+    <rect x="87" y="124" width="6" height="12" rx="2" fill="#0a1632"/>
+  </g>
+  <!-- Glowing Coins -->
+  <g transform="translate(496,178)">
+    <ellipse cx="44" cy="94" rx="38" ry="12" fill="#f59e0b"/>
+    <rect x="6" y="74" width="76" height="20" fill="#d97706"/>
+    <ellipse cx="44" cy="74" rx="38" ry="12" fill="url(#gold)"/>
+    <ellipse cx="44" cy="54" rx="38" ry="12" fill="#fbbf24"/>
+    <rect x="6" y="34" width="76" height="20" fill="#d97706"/>
+    <ellipse cx="44" cy="34" rx="38" ry="12" fill="url(#gold)"/>
+  </g>
+</svg>

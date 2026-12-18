@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#180d29"/>
+      <stop offset="55%" stop-color="#2a1447"/>
+      <stop offset="100%" stop-color="#3d1c5e"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#f472b6" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#180d29" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Serum Dropper Bottle & Botanical Petals -->
+        <g transform="translate(205,72)">
+          <rect x="65" y="18" width="38" height="44" rx="10" fill="url(#gold)"/>
+          <rect x="44" y="62" width="80" height="22" rx="6" fill="#e2e8f0"/>
+          <rect x="26" y="84" width="116" height="142" rx="22" fill="url(#vio)" opacity="0.88" stroke="#fbcfe8" stroke-width="2"/>
+          <rect x="46" y="118" width="76" height="62" rx="8" fill="#0f172a" opacity="0.55"/>
+        </g>
+        <path d="M448 164 C448 164 494 218 494 248 A46 46 0 0 1 402 248 C402 218 448 164 448 164 Z" fill="#f472b6" opacity="0.82"/>
+</svg>

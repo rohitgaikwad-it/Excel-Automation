@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#061423"/>
+      <stop offset="55%" stop-color="#0b243b"/>
+      <stop offset="100%" stop-color="#0d334c"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#061423" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Industrial Storage Tanks & Pipes -->
+        <rect x="65" y="138" width="90" height="145" rx="22" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+        <rect x="175" y="108" width="96" height="175" rx="24" fill="#162a47" stroke="#22d3ee" stroke-width="2"/>
+        <path d="M271 175 L335 175" stroke="#64748b" stroke-width="8"/>
+        <!-- Glowing Erlenmeyer & Round Flasks -->
+        <g transform="translate(335,76)">
+          <path d="M55 20 L85 20 L85 78 L128 178 C134 192 124 206 108 206 L32 206 C16 206 6 192 12 178 L55 78 Z" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>
+          <path d="M26 150 L114 150 L126 178 C130 189 122 201 108 201 L32 201 C18 201 10 189 14 178 Z" fill="url(#cyan)" opacity="0.82"/>
+          <circle cx="62" cy="174" r="6" fill="#e0f2fe"/><circle cx="84" cy="162" r="4" fill="#e0f2fe"/>
+        </g>
+        <!-- Molecule Bonds -->
+        <g stroke="#34d399" stroke-width="2.5" transform="translate(495,95)">
+          <line x1="25" y1="55" x2="72" y2="25"/><line x1="25" y1="55" x2="76" y2="88"/><line x1="72" y1="25" x2="76" y2="88"/>
+          <circle cx="25" cy="55" r="14" fill="#10b981"/><circle cx="72" cy="25" r="11" fill="#38bdf8"/><circle cx="76" cy="88" r="13" fill="#2dd4bf"/>
+        </g>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0c132c"/>
+      <stop offset="55%" stop-color="#18224a"/>
+      <stop offset="100%" stop-color="#26285c"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#0c132c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Storefront Awning, Price Tag & Circular Arrows -->
+        <rect x="135" y="138" width="200" height="138" rx="12" fill="#0f172a" stroke="#60a5fa" stroke-width="2"/>
+        <path d="M120 138 L350 138 L334 94 L136 94 Z" fill="url(#vio)"/>
+        <rect x="165" y="172" width="76" height="62" rx="6" fill="#38bdf8" opacity="0.68"/>
+        <rect x="262" y="172" width="48" height="104" rx="4" fill="url(#gold)"/>
+        <!-- Price Tag -->
+        <g transform="translate(415,108) rotate(12)">
+          <polygon points="36,0 120,0 120,132 0,132 0,36" fill="url(#gold)" stroke="#fef3c7" stroke-width="2"/>
+          <circle cx="32" cy="32" r="10" fill="#0c132c"/>
+        </g>
+</svg>

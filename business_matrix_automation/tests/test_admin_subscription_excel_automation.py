@@ -119,22 +119,27 @@ class TestAdminSubscriptionExcelAutomation(unittest.TestCase):
         self.assertEqual(self.client.get("/knowletive_print_bg.jpg").status_code, 200)
         self.assertIn("dpr-print-preview-wrap", html)
         self.assertIn("btn-dpr-print-preview", html)
-        self.assertIn("bm-btn-print-page", html)
+        self.assertNotIn("bm-btn-print-page", html)
         self.assertIn("btn-adm-print-page", html)
         self.assertIn("btn-sa-print-page", html)
         self.assertIn("body.bm-printing-dpr #bm-app-shell", html)
         self.assertIn("modal-sec-title-1", html)
 
-        # Subscription Panel: User ID select, Plan Tier, Status (including Suspended/Inactive), Section Access, Scale, Manage Ideas
+        # Subscription Panel: User ID select, Plan Tier, Status, Section Access, Category, Scale, Subcategory
         self.assertIn('<select class="form-select form-select-sm" id="sa-sub-userid"', html)
         self.assertIn('id="sa-sub-section"', html)
         self.assertIn('value="suspended"', html)
         self.assertIn('value="inactive"', html)
         self.assertIn('id="sa-sub-scale"', html)
+        self.assertIn('id="sa-sub-cat-btn"', html)
         self.assertIn('value="Enterprise"', html)
         self.assertIn('id="sa-sub-maxideas"', html)
-        self.assertIn('<option value="10">10 Ideas</option>', html)
+        self.assertIn('<option value="10">10 Subcategories</option>', html)
+        self.assertIn('<option value="25">25 Subcategories</option>', html)
         self.assertIn("bm-subscription-lock-banner", html)
+        self.assertIn("bmSubscriptionLockModal", html)
+        self.assertIn("india-subcat-cards-grid", html)
+        self.assertIn("out-subcat-cards-grid", html)
         self.assertNotIn("sa-sub-maxfav", html)
 
         # Direct Automation Panel: No input Excel file, India Ideas & Global Ideas options, Category & Subcategory inputs
@@ -329,12 +334,29 @@ class TestAdminSubscriptionExcelAutomation(unittest.TestCase):
         self.assertEqual(len(r_ideas["items"]), 2)
         self.assertTrue(all("Micro" in it["scale_of_business"] for it in r_ideas["items"]))
 
-        # Subcategory endpoints also clamp to max_ideas = 2!
+        # Subcategory endpoints enforce max_ideas = 2 subcategories + Micro scale & block unauthorized Cat 4!
         r_subs = u_client.get("/api/india/subcategories?limit=30&offset=0").json()
         self.assertEqual(r_subs["total"], 2)
         self.assertEqual(len(r_subs["subcategories"]), 2)
+        allowed_first_cat = r_subs["subcategories"][0]["category"]
+        r_subs_cat1 = u_client.get(f"/api/india/subcategories?category={allowed_first_cat}&limit=500&offset=0")
+        self.assertEqual(r_subs_cat1.status_code, 200)
+        self.assertEqual(r_subs_cat1.json()["total"], 1)
+        self.assertEqual(len(r_subs_cat1.json()["subcategories"]), 1)
+        r_subs_small_cat = u_client.get("/api/india/subcategories?category=Cat%204&limit=500&offset=0")
+        self.assertEqual(r_subs_small_cat.status_code, 403)
+        self.assertTrue(r_subs_small_cat.json().get("subscription_locked"))
         r_subs_p2 = u_client.get("/api/india/subcategories?limit=30&offset=2").json()
         self.assertEqual(len(r_subs_p2["subcategories"]), 0)
+
+        # Category card endpoint returns authorized categories by default and marks others locked when include_locked=1
+        r_cats = u_client.get("/api/india/categories").json()["categories"]
+        self.assertEqual(len(r_cats), 2)
+        self.assertTrue(all(not c.get("locked") for c in r_cats))
+        r_cats_locked = u_client.get("/api/india/categories?include_locked=1").json()["categories"]
+        self.assertEqual(len(r_cats_locked), 5)
+        self.assertEqual(sum(1 for c in r_cats_locked if not c.get("locked")), 2)
+        self.assertEqual(sum(1 for c in r_cats_locked if c.get("locked")), 3)
 
         # Statistics KPIs also clamp total_indian_ideas to Manage Ideas quota for standard users!
         r_stats = u_client.get("/api/india/statistics").json()
@@ -692,6 +714,203 @@ class TestAdminSubscriptionExcelAutomation(unittest.TestCase):
         live_js = self.client.get("/live_matrix.js").text
         self.assertIn("/api/india/ideas/export", live_js)
         self.assertIn("/api/international/ideas/export", live_js)
+
+    def test_05_superadmin_category_and_25_small_scale_subcategory_acl_workflow(self) -> None:
+        provision_super_admin(self.auth_repo, "sa@bm.test", "SuperPass#2026", "Super Admin")
+
+        # Seed 5 categories:
+        # 3 target categories each have 10 Small Scale subcategories (30 Small Scale subcategories total)
+        # + 2 Micro Scale subcategories inside 'Agro & Food'
+        # + 2 excluded categories ('Cybersecurity', 'Luxury Retail') with Small Scale ideas
+        cat_niches = {
+            "Agro & Food": [
+                "Millet Flour Milling", "Cold Storage Chamber", "Hydroponic Lettuce",
+                "Cashew Nut Roasting", "Bio Fertilizer Compost", "Spice Grinding",
+                "Honey Bottling", "Bamboo Shoot Canning", "Dairy Paneer Churning", "Dehydrated Onion Flakes",
+            ],
+            "Precision Engineering": [
+                "CNC Shaft Turning", "Hydraulic Valve Assembly", "Powder Coating Oven",
+                "Gearbox Reconditioning", "Die Casting Toolroom", "Copper Wire Drawing",
+                "Fastener Thread Rolling", "Laser Sheet Cutting", "Rubber Gasket Molding", "Aluminum Extrusion Press",
+            ],
+            "Clean Textiles": [
+                "Organic Cotton Weaving", "Jute Twine Spinning", "Bamboo Fiber Knitting",
+                "Natural Indigo Dyeing", "Recycled PET Yarn", "Technical Apron Stitching",
+                "Hemp Canvas Loom", "Silkworm Cocoon Reeling", "Coir Mat Tufting", "Khadi Garment Finishing",
+            ],
+        }
+        idea_ids_by_tag: dict[str, int] = {}
+        sr = 1
+        for cat, niches in cat_niches.items():
+            for sub_idx, sub_name in enumerate(niches, start=1):
+                # Put 2 Small Scale ideas in the very first subcategory to ensure full subcategory count opens
+                reps = 2 if (cat == "Agro & Food" and sub_idx == 1) else 1
+                for rep_tag in (["Domestic Unit", "Export Venture"][:reps]):
+                    saved = self.repo.save_generated_india_idea(
+                        data={
+                            "sr_no": str(sr),
+                            "economic_sector": "Industry",
+                            "category": cat,
+                            "subcategory": sub_name,
+                            "business_name": f"{sub_name} {rep_tag}",
+                            "scale_of_business": "Small",
+                            "investment_required": "₹40 Lakhs",
+                            "location": "Pune, Maharashtra",
+                            "ai_implementation": "No",
+                            "robots_used": "No",
+                        },
+                        verification_status="Verified",
+                        approval_status="Approved",
+                    )
+                    self.assertTrue(saved.get("inserted"), f"Failed to seed {cat}/{sub_name}: {saved}")
+                    sr += 1
+                    if cat == "Agro & Food" and sub_idx == 1 and rep_tag == "Domestic Unit":
+                        idea_ids_by_tag["allowed_small_id"] = int(saved["idea_id"])
+
+        # Add a Micro idea inside 'Agro & Food' (must be excluded when user has Small Scale)
+        micro_saved = self.repo.save_generated_india_idea(
+            data={
+                "sr_no": str(sr),
+                "economic_sector": "Industry",
+                "category": "Agro & Food",
+                "subcategory": "Micro Cold Chain Unit",
+                "business_name": "Agro Micro Cold Room",
+                "scale_of_business": "Micro",
+                "investment_required": "₹6 Lakhs",
+                "location": "Nashik, Maharashtra",
+                "ai_implementation": "No",
+                "robots_used": "No",
+            },
+            verification_status="Verified",
+            approval_status="Approved",
+        )
+        idea_ids_by_tag["blocked_micro_id"] = int(micro_saved["idea_id"])
+        sr += 1
+
+        # Add Small Scale ideas in locked categories
+        for locked_cat in ("Cybersecurity", "Luxury Retail"):
+            locked_saved = self.repo.save_generated_india_idea(
+                data={
+                    "sr_no": str(sr),
+                    "economic_sector": "Services",
+                    "category": locked_cat,
+                    "subcategory": f"{locked_cat} Niche 1",
+                    "business_name": f"{locked_cat} Small Venture",
+                    "scale_of_business": "Small",
+                    "investment_required": "₹35 Lakhs",
+                    "location": "Bengaluru, Karnataka",
+                    "ai_implementation": "Yes",
+                    "robots_used": "No",
+                },
+                verification_status="Verified",
+                approval_status="Approved",
+            )
+            idea_ids_by_tag[f"locked_{locked_cat}"] = int(locked_saved["idea_id"])
+            sr += 1
+
+        sa_client = TestClient(self.app)
+        self.assertEqual(sa_client.post("/api/auth/login", json={"email": "sa@bm.test", "password": "SuperPass#2026"}).status_code, 200)
+        u_client = TestClient(self.app)
+        std_user = self._register_user(u_client, "acl25@bm.test", "UserPass#2026", "ACL User")
+
+        # Super Admin taxonomy picker returns categories & Small Scale subcategories
+        r_tax = sa_client.get("/api/superadmin/subscription-taxonomy?section=indian&scale=Small")
+        self.assertEqual(r_tax.status_code, 200, r_tax.text)
+        self.assertGreaterEqual(len(r_tax.json()["india_categories"]), 5)
+
+        # Assign 25 Small Scale subcategories across 3 categories
+        r_sub = sa_client.put(
+            f"/api/superadmin/users/{std_user['id']}/subscription",
+            json={
+                "plan_tier": "pro",
+                "status": "active",
+                "allowed_section": "indian",
+                "allowed_scale": "Small",
+                "allowed_categories": ["Agro & Food", "Precision Engineering", "Clean Textiles"],
+                "max_ideas": 25,
+            },
+        )
+        self.assertEqual(r_sub.status_code, 200, r_sub.text)
+        sub_obj = r_sub.json()["subscription"]
+        self.assertEqual(sub_obj["allowed_scale"], "Small")
+        self.assertEqual(sub_obj["max_ideas"], 25)
+        self.assertEqual(set(sub_obj["allowed_categories"]), {"Agro & Food", "Precision Engineering", "Clean Textiles"})
+        self.assertEqual(len(sub_obj["allowed_subcategories"]), 25)
+
+        # User Dashboard KPIs reflect 3 categories, 25 subcategories, and only Small Scale ideas across them
+        r_stats = u_client.get("/api/india/statistics").json()
+        self.assertEqual(r_stats["total_categories"], 3)
+        self.assertEqual(r_stats["total_subcategories"], 25)
+        self.assertEqual(r_stats["plan_allowed_subcategories_count"], 25)
+        self.assertEqual(r_stats["total_indian_ideas"], 26)  # 25 niches, Niche 1 has 2 Small ideas
+
+        # Category Cards view (`include_locked=1`) shows all 5 categories: 3 unlocked, 2 locked!
+        r_cats = u_client.get("/api/india/categories?include_locked=1").json()["categories"]
+        self.assertEqual(len(r_cats), 5)
+        unlocked_cats = {c["category"]: c for c in r_cats if not c["locked"]}
+        locked_cats = {c["category"]: c for c in r_cats if c["locked"]}
+        self.assertEqual(set(unlocked_cats.keys()), {"Agro & Food", "Precision Engineering", "Clean Textiles"})
+        self.assertEqual(set(locked_cats.keys()), {"Cybersecurity", "Luxury Retail"})
+        self.assertEqual(sum(int(c["authorized_subcategories_count"]) for c in unlocked_cats.values()), 25)
+        self.assertTrue(all(int(c["authorized_ideas_count"]) == 0 for c in locked_cats.values()))
+
+        # Unfiltered subcategories returns exact 25 Small Scale subcategories
+        r_all_subs = u_client.get("/api/india/subcategories?limit=100").json()
+        self.assertEqual(r_all_subs["total"], 25)
+        self.assertEqual(len(r_all_subs["subcategories"]), 25)
+
+        # Clicking an unlocked category ('Agro & Food') returns authorized Small Scale subcategories (locked=False)
+        # AND marks unassigned subcategories within that category as locked=True with 0 count!
+        r_agro_subs = u_client.get("/api/india/subcategories?category=Agro%20%26%20Food&include_locked=1&limit=100").json()
+        agro_auth = [s for s in r_agro_subs["subcategories"] if not s["locked"]]
+        agro_locked = [s for s in r_agro_subs["subcategories"] if s["locked"]]
+        self.assertGreaterEqual(len(agro_auth), 8)
+        self.assertGreaterEqual(len(agro_locked), 1)
+        self.assertTrue(all(int(s["total_ideas"]) == 0 for s in agro_locked))
+
+        # Opening an authorized Subcategory Card shows ALL Small Scale ideas for that exact subcategory!
+        chosen_sub = agro_auth[0]["subcategory"]
+        r_ideas = u_client.get(
+            "/api/india/ideas",
+            params={"category": "Agro & Food", "subcategory": chosen_sub, "scale": "All", "limit": 50},
+        )
+        self.assertEqual(r_ideas.status_code, 200, r_ideas.text)
+        items = r_ideas.json()["items"]
+        self.assertGreaterEqual(len(items), 1)
+        self.assertTrue(all(it["category"] == "Agro & Food" and it["subcategory"] == chosen_sub and "Small" in it["scale_of_business"] for it in items))
+
+        # Unauthorized Category / Subcategory / direct Idea URL / Search / Export must be strictly blocked (403)!
+        self.assertEqual(u_client.get("/api/india/subcategories?category=Cybersecurity").status_code, 403)
+        self.assertEqual(u_client.get("/api/india/ideas?category=Cybersecurity").status_code, 403)
+        self.assertEqual(u_client.get(f"/api/india/ideas?category=Agro%20%26%20Food&subcategory={agro_locked[0]['subcategory']}").status_code, 403)
+        self.assertEqual(u_client.get(f"/api/india/ideas/{idea_ids_by_tag['locked_Cybersecurity']}").status_code, 403)
+        self.assertEqual(u_client.get(f"/api/india/ideas/{idea_ids_by_tag['blocked_micro_id']}").status_code, 403)
+        self.assertEqual(u_client.get("/api/india/ideas/export?category=Luxury%20Retail").status_code, 403)
+        # Search query cannot surface unauthorized categories or Micro ideas
+        r_search_cat = u_client.get("/api/india/ideas?search=Cybersecurity&limit=50").json()
+        self.assertEqual(r_search_cat["total"], 0)
+        r_search_micro = u_client.get("/api/india/ideas?search=Cold%20Room&limit=50").json()
+        self.assertEqual(r_search_micro["total"], 0)
+
+        # Super Admin updates user to Micro scale + ['Agro & Food'] -> permissions reflect immediately!
+        r_upd = sa_client.put(
+            f"/api/superadmin/users/{std_user['id']}/subscription",
+            json={
+                "plan_tier": "premium",
+                "status": "active",
+                "allowed_section": "indian",
+                "allowed_scale": "Micro",
+                "allowed_categories": ["Agro & Food"],
+                "max_ideas": 0,
+                "allowed_subcategories": [],
+            },
+        )
+        self.assertEqual(r_upd.status_code, 200, r_upd.text)
+        r_micro = u_client.get("/api/india/ideas?category=Agro%20%26%20Food&limit=50")
+        self.assertEqual(r_micro.status_code, 200)
+        self.assertEqual(r_micro.json()["total"], 1)
+        self.assertEqual(r_micro.json()["items"][0]["id"], idea_ids_by_tag["blocked_micro_id"])
+        self.assertEqual(u_client.get("/api/india/ideas?category=Clean%20Textiles").status_code, 403)
 
 
 if __name__ == "__main__":

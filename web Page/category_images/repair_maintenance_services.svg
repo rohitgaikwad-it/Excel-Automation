@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#091529"/>
+      <stop offset="55%" stop-color="#132645"/>
+      <stop offset="100%" stop-color="#1a345c"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#091529" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Crossed Wrench & Screwdriver + Diagnostic Gauge -->
+        <g transform="translate(220,180) rotate(-35)" fill="#38bdf8">
+          <rect x="-14" y="-92" width="28" height="184" rx="10"/>
+          <circle cx="0" cy="-94" r="30"/><rect x="-11" y="-124" width="22" height="34" fill="#091529"/>
+        </g>
+        <g transform="translate(220,180) rotate(35)" fill="url(#gold)">
+          <rect x="-8" y="-104" width="16" height="132" rx="4"/>
+          <rect x="-18" y="24" width="36" height="72" rx="12" fill="#f59e0b"/>
+        </g>
+        <g transform="translate(462,180)">
+          <circle cx="0" cy="0" r="76" fill="#0f172a" stroke="#38bdf8" stroke-width="4"/>
+          <path d="M-46 28 A54 54 0 1 1 46 28" fill="none" stroke="url(#em)" stroke-width="8" stroke-linecap="round"/>
+          <line x1="0" y1="0" x2="32" y2="-28" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="8" fill="#f8fafc"/>
+        </g>
+</svg>

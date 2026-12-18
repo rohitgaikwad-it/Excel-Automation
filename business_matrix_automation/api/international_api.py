@@ -21,13 +21,18 @@ from starlette.routing import Route
 
 from api.auth_routes import (
     AuthGuard,
+    annotate_subcategory_list_with_acl,
+    apply_user_category_constraints,
     apply_user_stats_constraints,
+    check_idea_record_access,
+    check_subscription_filter_access,
     check_user_section_access,
     clamp_idea_results,
     clamp_subcategory_results,
     create_auth_routes,
     extract_client_ip,
     extract_user_agent,
+    resolve_subscription_acl,
     resolve_user_idea_constraints,
 )
 from api.auth_service import AuthService
@@ -516,7 +521,7 @@ def create_international_api_app(
         if sec_err:
             return sec_err
         data = await asyncio.to_thread(db.get_kpis)
-        clamped = await asyncio.to_thread(apply_user_stats_constraints, auth_rp, user, data)
+        clamped = await asyncio.to_thread(apply_user_stats_constraints, auth_rp, user, data, section="international", intl_db=db)
         return JSONResponse(clamped)
 
     async def get_countries(request: Request) -> JSONResponse:
@@ -551,10 +556,31 @@ def create_international_api_app(
         sec_err = await asyncio.to_thread(check_user_section_access, auth_rp, user, "international")
         if sec_err:
             return sec_err
-        sector = request.query_params.get("sector", "All")
-        only_active = request.query_params.get("only_active", "").lower() in {"1", "true", "yes"}
-        cats = await asyncio.to_thread(db.query_categories_summary, sector_filter=sector, only_active=only_active)
-        return JSONResponse({"categories": cats})
+        qp = request.query_params
+        sector = qp.get("sector", "All")
+        only_active = qp.get("only_active", "").lower() in {"1", "true", "yes"}
+        include_locked = qp.get("include_locked", "").lower() in {"1", "true", "yes"}
+        constraints = await asyncio.to_thread(
+            resolve_user_idea_constraints, auth_rp, user, qp.get("scale", "All"), 500, 0, section="international", intl_db=db
+        )
+        acl = constraints.get("acl") or {}
+        query_scale = "All" if (include_locked and acl.get("restricted")) else constraints["scale_filter"]
+        cats = await asyncio.to_thread(
+            db.query_categories_summary,
+            sector_filter=sector,
+            only_active=only_active,
+            scale_filter=query_scale,
+        )
+        clamped = await asyncio.to_thread(
+            apply_user_category_constraints,
+            auth_rp,
+            user,
+            cats,
+            section="international",
+            intl_db=db,
+            include_locked=include_locked,
+        )
+        return JSONResponse({"categories": clamped, "allowed_scale": constraints.get("allowed_scale", "All")})
 
     async def get_subcategories(request: Request) -> JSONResponse:
         user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
@@ -568,12 +594,29 @@ def create_international_api_app(
         category = qp.get("category", "All")
         search = qp.get("search", "")
         only_active = qp.get("only_active", "").lower() in {"1", "true", "yes"}
+        include_locked = qp.get("include_locked", "").lower() in {"1", "true", "yes"}
         limit = max(1, min(200000, int(qp.get("limit", 200))))
         offset = max(0, int(qp.get("offset", 0)))
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_rp, user, "All", limit, offset
+            resolve_user_idea_constraints, auth_rp, user, qp.get("scale", "All"), limit, offset, section="international", intl_db=db
         )
-        if only_active or search or offset > 0 or (sector and sector != "All"):
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, category=category)
+        if cat_err:
+            return cat_err
+        if include_locked and acl.get("restricted") and category and category != "All":
+            all_res = await asyncio.to_thread(
+                db.query_subcategories_paginated,
+                sector_filter=sector,
+                category_filter=category,
+                search="",
+                limit=5000,
+                offset=0,
+                scale_filter=constraints["scale_filter"],
+            )
+            annotated = annotate_subcategory_list_with_acl(all_res.get("subcategories") or [], acl, category_name=category, search=search)
+            return JSONResponse(annotated)
+        if only_active or search or offset > 0 or acl.get("restricted") or (sector and sector != "All") or (constraints["scale_filter"] and constraints["scale_filter"] != "All"):
             res = await asyncio.to_thread(
                 db.query_subcategories_paginated,
                 sector_filter=sector,
@@ -581,7 +624,13 @@ def create_international_api_app(
                 search=search,
                 limit=constraints["query_limit"],
                 offset=constraints["query_offset"],
+                scale_filter=constraints["scale_filter"],
+                allowed_categories=acl.get("allowed_categories"),
+                allowed_pairs=acl.get("allowed_pairs"),
             )
+            for row in (res.get("subcategories") or []):
+                if isinstance(row, dict):
+                    row["locked"] = False
             return JSONResponse(clamp_subcategory_results(res, constraints))
         subs = await asyncio.to_thread(
             db.query_subcategories_summary,
@@ -589,6 +638,9 @@ def create_international_api_app(
             only_active=False,
             limit=constraints["query_limit"],
         )
+        for row in subs:
+            if isinstance(row, dict):
+                row["locked"] = False
         return JSONResponse(
             clamp_subcategory_results({"total": len(subs), "count": len(subs), "subcategories": subs}, constraints)
         )
@@ -604,8 +656,12 @@ def create_international_api_app(
         req_limit = max(1, min(500, int(qp.get("limit", 25))))
         req_offset = max(0, int(qp.get("offset", 0)))
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_rp, user, qp.get("scale", "All"), req_limit, req_offset
+            resolve_user_idea_constraints, auth_rp, user, qp.get("scale", "All"), req_limit, req_offset, section="international", intl_db=db
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, qp.get("category", "All"), qp.get("subcategory", "All"))
+        if cat_err:
+            return cat_err
         res = await asyncio.to_thread(
             db.query_international_ideas_paginated,
             search=qp.get("search", ""),
@@ -627,6 +683,8 @@ def create_international_api_app(
             sort_dir=qp.get("sort_dir", "desc"),
             limit=constraints["query_limit"],
             offset=constraints["query_offset"],
+            allowed_categories=acl.get("allowed_categories"),
+            allowed_pairs=acl.get("allowed_pairs"),
         )
         return JSONResponse(clamp_idea_results(res, constraints))
 
@@ -651,6 +709,10 @@ def create_international_api_app(
         item = await asyncio.to_thread(db.get_international_idea_by_id, idea_id)
         if item is None:
             return JSONResponse({"error": f"International business idea #{idea_id} not found."}, status_code=404)
+        acl = await asyncio.to_thread(resolve_subscription_acl, auth_rp, user, section="international", intl_db=db)
+        rec_err = check_idea_record_access(acl, item, section="international")
+        if rec_err:
+            return rec_err
         return JSONResponse(item)
 
     async def update_approval(request: Request) -> JSONResponse:
@@ -958,12 +1020,16 @@ def create_international_api_app(
             )
         )
         constraints = await asyncio.to_thread(
-            resolve_user_idea_constraints, auth_rp, user, qp.get("scale", "All"), 250000, 0
+            resolve_user_idea_constraints, auth_rp, user, qp.get("scale", "All"), 250000, 0, section="international", intl_db=db
         )
+        acl = constraints.get("acl") or {}
+        cat_err = check_subscription_filter_access(acl, qp.get("category", "All"), qp.get("subcategory", "All"))
+        if cat_err:
+            return cat_err
         has_plan_constraint = bool(
             user
             and user.get("role") == "user"
-            and (constraints.get("max_ideas", 0) > 0 or str(constraints.get("allowed_scale", "All")).lower() != "all")
+            and (constraints.get("max_ideas", 0) > 0 or str(constraints.get("allowed_scale", "All")).lower() != "all" or acl.get("restricted"))
         )
         if not has_filter and not has_plan_constraint:
             return JSONResponse(
@@ -990,6 +1056,8 @@ def create_international_api_app(
             sort_by=qp.get("sort_by", "id"),
             sort_dir=qp.get("sort_dir", "desc"),
             limit=constraints["query_limit"],
+            allowed_categories=acl.get("allowed_categories"),
+            allowed_pairs=acl.get("allowed_pairs"),
         )
         auth_rp.log_activity(
             action="filtered_excel_downloaded",

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#061724"/>
+      <stop offset="55%" stop-color="#0b2c3d"/>
+      <stop offset="100%" stop-color="#0e3b48"/>
+    </linearGradient>
+    <radialGradient id="gl" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#061724" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="em" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6ee7b7"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="vio" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#gl)"/>
+  <g stroke="#94a3b8" stroke-opacity="0.08" stroke-width="1">
+    <path d="M0 280 L640 280 M0 200 L640 200 M0 120 L640 120"/>
+    <path d="M128 0 L128 360 M256 0 L256 360 M384 0 L384 360 M512 0 L512 360"/>
+  </g>
+  <!-- Wind Turbine + Solar Panel + Water Utility -->
+        <line x1="168" y1="138" x2="168" y2="294" stroke="#e2e8f0" stroke-width="6" stroke-linecap="round"/>
+        <g transform="translate(168,138)">
+          <path d="M0 0 L-8 -76 L6 -76 Z" fill="#f8fafc"/>
+          <path d="M0 0 L68 38 L61 48 Z" fill="#e2e8f0"/>
+          <path d="M0 0 L-66 38 L-59 48 Z" fill="#cbd5e1"/>
+          <circle cx="0" cy="0" r="8" fill="#38bdf8"/>
+        </g>
+        <!-- Solar Array -->
+        <polygon points="260,224 415,204 445,274 285,296" fill="url(#cyan)" stroke="#bae6fd" stroke-width="2"/>
+        <!-- Clean Water Drop -->
+        <path d="M518 96 C518 96 566 164 566 206 A48 48 0 0 1 470 206 C470 164 518 96 518 96 Z" fill="url(#em)" stroke="#a7f3d0" stroke-width="2"/>
+</svg>

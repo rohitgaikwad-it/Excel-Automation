@@ -78,7 +78,7 @@ class TestMySQLTwoSectionWebsite(unittest.TestCase):
         self.assertIn("cmp-sub-table-body", html)
         self.assertIn("MySQL: business_ideas", html)
         self.assertIn("MySQL: international_business_ideas", html)
-        self.assertIn("out-corridors-body", html)
+        self.assertIn("out-category-cards-grid", html)
         self.assertNotIn("19,919 ideas", html)
         self.assertNotIn("Specialty Fluoropolymers", html)
 
@@ -421,7 +421,10 @@ class TestMySQLTwoSectionWebsite(unittest.TestCase):
         self.assertIn("btn-clear-out-filter", html)
         self.assertNotIn("page_india_subcategories", html)
         self.assertNotIn("6. Location & Ops Intel", html)
-        self.assertIn("page_out_subcategories", html)
+        self.assertIn("page_out_schemes", html)
+        self.assertIn("5. Government Schemes", html)
+        self.assertNotIn("page_out_operations", html)
+        self.assertNotIn("page_out_subcategories", html)
         r_js = self.client.get("/live_matrix.js").text
         self.assertIn("renderFilterPromptState", r_js)
         self.assertIn("if (!st.hasFilters)", r_js)
@@ -529,7 +532,7 @@ class TestMySQLTwoSectionWebsite(unittest.TestCase):
         for token in [
             "explorer-cat-search",
             "out-explorer-cat-search",
-            "subsec-out-cat-search",
+            "out-cat-card-search",
             "range:0_50000",
             "range:51000_100000",
             "range:100001_500000",
