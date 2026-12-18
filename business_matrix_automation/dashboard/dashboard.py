@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,7 @@ import streamlit as st
 
 from automation.task_manager import BackgroundTaskManager
 from config.settings import (
+    BASE_DIR,
     EXCEL_COLUMNS,
     get_settings,
     mask_secret,
@@ -23,7 +25,9 @@ from database.connection import DatabaseManager
 from excel.excel_reader import ExcelReader
 from excel.excel_updater import ExcelUpdater, is_excel_lock_present, is_workbook_writable
 
-OUTSIDE_INDIA_DEFAULT_EXCEL = Path(r"C:\Users\gaikw\Desktop\Excel Automation\OutOff_India_Business_Ideas.xlsx")
+OUTSIDE_INDIA_DEFAULT_EXCEL = Path(
+    os.getenv("INTERNATIONAL_EXCEL_PATH", str(BASE_DIR.parent / "OutOff_India_Business_Ideas.xlsx"))
+)
 
 
 @dataclass(frozen=True)

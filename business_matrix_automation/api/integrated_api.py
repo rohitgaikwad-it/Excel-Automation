@@ -87,6 +87,7 @@ def create_integrated_routes(
         )
 
     no_cache_headers = {"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache", "Expires": "0"}
+    static_image_headers = {"Cache-Control": "public, max-age=86400, stale-while-revalidate=3600"}
 
     async def serve_website_index(_request: Request) -> Response:
         index_file = site_dir / "index.html"
@@ -115,13 +116,13 @@ def create_integrated_routes(
     async def serve_bg_image(_request: Request) -> Response:
         bg_file = site_dir / "business_matrix_bg.jpg"
         if bg_file.exists():
-            return FileResponse(str(bg_file), media_type="image/jpeg", headers=no_cache_headers)
+            return FileResponse(str(bg_file), media_type="image/jpeg", headers=static_image_headers)
         return Response(b"", status_code=404)
 
     async def serve_print_bg_image(_request: Request) -> Response:
         bg_file = site_dir / "knowletive_print_bg.jpg"
         if bg_file.exists():
-            return FileResponse(str(bg_file), media_type="image/jpeg", headers=no_cache_headers)
+            return FileResponse(str(bg_file), media_type="image/jpeg", headers=static_image_headers)
         return Response(b"", status_code=404)
 
     async def serve_category_image(request: Request) -> Response:
@@ -143,7 +144,7 @@ def create_integrated_routes(
         media_type = media_map.get(ext)
         if not media_type:
             return Response(b"", status_code=404)
-        return FileResponse(str(target), media_type=media_type, headers=no_cache_headers)
+        return FileResponse(str(target), media_type=media_type, headers=static_image_headers)
 
     async def serve_legacy_portal(_request: Request) -> HTMLResponse:
         return HTMLResponse(fallback_html or "<h1>Legacy Portal Unavailable</h1>")

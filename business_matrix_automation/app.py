@@ -15,6 +15,7 @@ Run One-Shot Batch Research:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -61,8 +62,8 @@ def main_cli() -> int:
     parser.add_argument("--admin-email", type=str, default=None, help="Super Admin email (used with --create-super-admin)")
     parser.add_argument("--admin-name", type=str, default="Platform Super Admin", help="Super Admin display name")
     parser.add_argument("--admin-password", type=str, default=None, help="Super Admin password (or omit to enter securely via prompt / SUPER_ADMIN_PASSWORD env)")
-    parser.add_argument("--host", type=str, default="127.0.0.1", help="API server bind host")
-    parser.add_argument("--port", type=int, default=8000, help="API server port")
+    parser.add_argument("--host", type=str, default=os.getenv("HOST", "127.0.0.1"), help="API server bind host")
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")), help="API server port")
 
     args = parser.parse_args()
     logger = setup_logging()
@@ -174,7 +175,13 @@ def main_cli() -> int:
 
             api_app = create_international_api_app(db_manager=intl_db)
             logger.info("Starting Business Matrix Outside India API & Web Portal at http://%s:%d", args.host, args.port)
-            uvicorn.run(api_app, host=args.host, port=args.port)
+            uvicorn.run(
+                api_app,
+                host=args.host,
+                port=args.port,
+                proxy_headers=True,
+                forwarded_allow_ips="*",
+            )
         return 0
 
     db = DatabaseManager()

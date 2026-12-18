@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -412,7 +413,8 @@ def create_international_api_app(
                 "database_name": db_name,
                 "response_time_ms": latency_ms,
                 "database": msg,
-            }
+            },
+            status_code=200 if ok else 503,
         )
 
     async def database_connect(request: Request) -> JSONResponse:
@@ -1153,13 +1155,45 @@ def create_international_api_app(
     ]
 
     app = Starlette(routes=routes)
+    cors_origins_raw = get_settings().cors_allowed_origins
+    allow_origins = [o.strip().rstrip("/") for o in cors_origins_raw.split(",") if o.strip()] if cors_origins_raw else []
     app.add_middleware(
         CORSMiddleware,
+        allow_origins=allow_origins,
         allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(GZipMiddleware, minimum_size=500)
+
+    class _SecurityHeadersMiddleware:
+        def __init__(self, asgi_app: Any) -> None:
+            self.asgi_app = asgi_app
+
+        async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+            if scope.get("type") != "http":
+                await self.asgi_app(scope, receive, send)
+                return
+
+            async def send_wrapper(message: Dict[str, Any]) -> None:
+                if message.get("type") == "http.response.start":
+                    headers = list(message.get("headers") or [])
+                    existing = {k.lower() for k, _ in headers}
+                    for k, v in (
+                        (b"x-content-type-options", b"nosniff"),
+                        (b"x-frame-options", b"DENY"),
+                        (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                        (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
+                    ):
+                        if k not in existing:
+                            headers.append((k, v))
+                    message["headers"] = headers
+                await send(message)
+
+            await self.asgi_app(scope, receive, send_wrapper)
+
+    app.add_middleware(_SecurityHeadersMiddleware)
     if not db.is_sqlite:
         import threading
 

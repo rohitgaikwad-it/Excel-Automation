@@ -384,17 +384,20 @@ class AuthRepository:
                 conn.close()
         else:
             settings = get_settings()
-            if self.repo.auto_create_mysql_db:
-                conn = self.repo._connect_mysql(include_db=False)
+            if self.repo.auto_create_mysql_db and settings.auto_create_mysql_db:
                 try:
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            f"CREATE DATABASE IF NOT EXISTS `{settings.mysql_database}` "
-                            "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                        )
-                    conn.commit()
-                finally:
-                    conn.close()
+                    conn = self.repo._connect_mysql(include_db=False)
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                f"CREATE DATABASE IF NOT EXISTS `{settings.mysql_database}` "
+                                "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                            )
+                        conn.commit()
+                    finally:
+                        conn.close()
+                except Exception as exc:
+                    logger.warning("Skipping CREATE DATABASE (%s); assuming '%s' already exists.", exc, settings.mysql_database)
 
             mig_path = BASE_DIR / "database" / "migrations" / "006_auth_rbac_schema.sql"
             mig_sql = mig_path.read_text(encoding="utf-8")

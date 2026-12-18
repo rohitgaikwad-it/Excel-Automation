@@ -207,7 +207,8 @@
             const main = document.querySelector('.main-content');
             if (main) main.prepend(el);
         }
-        el.innerHTML = `<div><i class="fa-solid fa-triangle-exclamation me-2"></i><strong>Backend MySQL API Unavailable:</strong> ${escHtml(message)}</div><a class="btn btn-sm btn-warning fw-semibold" href="http://127.0.0.1:8000" target="_blank">Open http://127.0.0.1:8000</a>`;
+        const targetUrl = API_BASE || window.location.origin;
+        el.innerHTML = `<div><i class="fa-solid fa-triangle-exclamation me-2"></i><strong>Backend MySQL API Unavailable:</strong> ${escHtml(message)}</div><a class="btn btn-sm btn-warning fw-semibold" href="${escHtml(targetUrl)}" target="_blank">Reconnect</a>`;
     }
 
     async function apiJson(path, timeoutMs = 12000) {

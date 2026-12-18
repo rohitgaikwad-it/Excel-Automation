@@ -1,0 +1,43 @@
+# Git & IDE
+.git/
+.gitignore
+.github/
+.vscode/
+.idea/
+
+# Environment & secrets
+.env
+.env.*
+*.env
+!.env.example
+
+# Python caches & local virtualenvs
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+.pytest_cache/
+
+# Runtime logs, backups & local SQLite
+logs/
+*.log
+*.db
+*.sqlite3
+backup/
+temp/
+tmp/
+~$*
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Large local Excel workbooks (mount via volume in production if needed)
+Business Ideas.xlsx
+OutOff_India_Business_Ideas.xlsx
+business_matrix_automation/input/Business Ideas.xlsx
+business_matrix_automation/input/OutOff_India_Business_Ideas.xlsx
+business_matrix_automation/output/*.xlsx
+
+# Docs
+docs/

@@ -214,6 +214,23 @@ def _default_auth_secret() -> str:
     return _EPHEMERAL_FALLBACK_SECRET
 
 
+def _default_excel_path() -> Path:
+    env_val = os.getenv("DEFAULT_EXCEL_PATH", "").strip()
+    if env_val:
+        return Path(env_val)
+    repo_root_wb = BASE_DIR.parent / "Business Ideas.xlsx"
+    if repo_root_wb.exists():
+        return repo_root_wb
+    return BASE_DIR / "input" / "business_ideas.xlsx"
+
+
+def _default_website_dir() -> Path:
+    env_val = os.getenv("WEBSITE_DIR", "").strip()
+    if env_val:
+        return Path(env_val)
+    return BASE_DIR.parent / "web Page"
+
+
 @dataclass
 class Settings:
     """Application settings loaded from environment variables."""
@@ -224,14 +241,7 @@ class Settings:
     backup_dir: Path = field(default_factory=lambda: Path(os.getenv("BACKUP_DIR", str(BASE_DIR / "backup"))))
     log_dir: Path = field(default_factory=lambda: Path(os.getenv("LOG_DIR", str(BASE_DIR / "logs"))))
 
-    default_excel_path: Path = field(
-        default_factory=lambda: Path(
-            os.getenv(
-                "DEFAULT_EXCEL_PATH",
-                r"C:\Users\gaikw\Desktop\Excel Automation\Business Ideas.xlsx",
-            )
-        )
-    )
+    default_excel_path: Path = field(default_factory=_default_excel_path)
     default_output_path: Path = field(
         default_factory=lambda: Path(
             os.getenv("DEFAULT_OUTPUT_PATH", str(BASE_DIR / "output" / "completed_business_ideas.xlsx"))
@@ -266,6 +276,7 @@ class Settings:
     )
     mysql_pool_size: int = field(default_factory=lambda: _env_int("MYSQL_POOL_SIZE", 10))
     mysql_max_overflow: int = field(default_factory=lambda: _env_int("MYSQL_MAX_OVERFLOW", 20))
+    auto_create_mysql_db: bool = field(default_factory=lambda: _env_bool("AUTO_CREATE_MYSQL_DB", True))
 
     batch_size: int = field(default_factory=lambda: _env_int("BATCH_SIZE", 25))
     max_retries: int = field(default_factory=lambda: _env_int("MAX_RETRIES", 3))
@@ -281,11 +292,8 @@ class Settings:
     auto_approve_verified: bool = field(
         default_factory=lambda: os.getenv("AUTO_APPROVE_VERIFIED", "true").strip().lower() in {"1", "true", "yes"}
     )
-    website_dir: Path = field(
-        default_factory=lambda: Path(
-            os.getenv("WEBSITE_DIR", r"C:\Users\gaikw\Desktop\Excel Automation\web Page")
-        )
-    )
+    website_dir: Path = field(default_factory=_default_website_dir)
+    cors_allowed_origins: str = field(default_factory=lambda: os.getenv("CORS_ALLOWED_ORIGINS", "").strip())
     scheduled_research_interval_minutes: int = field(
         default_factory=lambda: _env_int("SCHEDULED_RESEARCH_INTERVAL_MINUTES", 0)
     )

@@ -478,17 +478,20 @@ class IntegratedMatrixRepository:
             finally:
                 conn.close()
         else:
-            if self.auto_create_mysql_db:
-                conn = self._connect_mysql(include_db=False)
+            if self.auto_create_mysql_db and settings.auto_create_mysql_db:
                 try:
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            f"CREATE DATABASE IF NOT EXISTS `{settings.mysql_database}` "
-                            "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-                        )
-                    conn.commit()
-                finally:
-                    conn.close()
+                    conn = self._connect_mysql(include_db=False)
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                f"CREATE DATABASE IF NOT EXISTS `{settings.mysql_database}` "
+                                "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                            )
+                        conn.commit()
+                    finally:
+                        conn.close()
+                except Exception as exc:
+                    logger.warning("Skipping CREATE DATABASE (%s); assuming '%s' already exists.", exc, settings.mysql_database)
 
             # Ensure base business_ideas table exists if greenfield
             base_sql = (BASE_DIR / "database" / "schema.sql").read_text(encoding="utf-8")
@@ -3196,9 +3199,9 @@ class IntegratedMatrixRepository:
             ]
             raw_gdp: Optional[Dict[str, Any]] = None
             for cand in candidate_files:
-                if not cand.exists():
-                    continue
                 try:
+                    if not cand.exists():
+                        continue
                     raw = cand.read_text(encoding="utf-8")
                     idx = raw.find('"gdp_sectors":')
                     if idx == -1:

@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BUSINESS MATRIX</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- FontAwesome Icons -->
@@ -3835,6 +3837,146 @@
             font-size: 0.72rem;
             font-weight: 700;
         }
+
+        /* =========================================================================
+           ALL-DEVICE & MOBILE RESPONSIVENESS
+           ========================================================================= */
+        html, body {
+            overflow-x: hidden;
+            max-width: 100%;
+        }
+        .bm-mobile-sidebar-btn {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-main);
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color 0.18s ease, border-color 0.18s ease;
+        }
+        .bm-mobile-sidebar-btn:hover {
+            border-color: var(--primary-blue);
+            color: var(--primary-blue);
+        }
+        .bm-sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.58);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            z-index: 1050;
+        }
+        .bm-sidebar-backdrop.is-open {
+            display: block;
+        }
+        .table-responsive {
+            -webkit-overflow-scrolling: touch;
+        }
+        canvas {
+            max-width: 100% !important;
+        }
+        @media (max-width: 991.98px) {
+            .top-navbar {
+                padding: 10px 16px;
+            }
+            .bm-header-top {
+                gap: 10px;
+            }
+            .bm-subnav-bar {
+                order: 3;
+                width: 100%;
+                padding: 4px 0 2px;
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x proximity;
+            }
+            .bm-subnav-bar .section-pill-btn {
+                scroll-snap-align: start;
+            }
+        }
+        @media (max-width: 767.98px) {
+            .top-navbar {
+                padding: 8px 12px;
+            }
+            .bm-mobile-sidebar-btn.is-available {
+                display: inline-flex;
+            }
+            #bm-sidebar {
+                position: fixed !important;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                width: 280px;
+                max-width: 85vw;
+                min-height: 100vh;
+                z-index: 1055;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                transform: translateX(-105%);
+                transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+                box-shadow: 12px 0 36px rgba(2, 6, 23, 0.45);
+                padding-top: 18px;
+            }
+            #bm-sidebar.bm-drawer-open {
+                transform: translateX(0);
+            }
+            #bm-main-content {
+                padding: 14px 12px !important;
+                width: 100%;
+            }
+            .dash-card {
+                padding: 14px !important;
+            }
+            .table-responsive table {
+                font-size: 0.82rem;
+            }
+            .modal-dialog {
+                margin: 0.5rem;
+                max-width: calc(100vw - 1rem);
+            }
+            .bm-auth-card {
+                width: calc(100vw - 24px) !important;
+                max-width: 100% !important;
+                padding: 22px 18px !important;
+            }
+            .bm-scroll-top-btn {
+                right: 14px;
+                bottom: 14px;
+                width: 38px;
+                height: 38px;
+            }
+        }
+        @media (max-width: 575.98px) {
+            .top-navbar h5 {
+                font-size: 0.98rem;
+            }
+            .top-navbar .brand-icon {
+                width: 34px !important;
+                height: 34px !important;
+            }
+            .section-pill-btn {
+                padding: 5px 11px;
+                font-size: 0.78rem;
+                gap: 5px;
+            }
+            #bm-user-role-badge,
+            #bm-user-name-label {
+                display: none;
+            }
+            .bm-settings-btn {
+                padding: 6px 10px;
+            }
+            input.form-control,
+            select.form-select,
+            textarea.form-control {
+                font-size: 16px;
+            }
+        }
     </style>
 </head>
 <body>
@@ -4336,14 +4478,19 @@
     <!-- TOP HEADER NAVBAR (SINGLE-ROW WEBSITE HEADER WITH SETTINGS DROPDOWN) -->
     <header class="top-navbar">
         <div class="bm-header-top">
-            <!-- LEFT: LOGO & TITLE -->
-            <div class="d-flex align-items-center gap-3" style="cursor: pointer;" onclick="switchSection('home')">
+            <!-- LEFT: MOBILE DRAWER TOGGLE + LOGO & TITLE -->
+            <div class="d-flex align-items-center gap-2 gap-sm-3">
+                <button type="button" class="bm-mobile-sidebar-btn" id="bm-mobile-sidebar-toggle" onclick="toggleMobileSidebar()" aria-label="Toggle section navigation">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+                <div class="d-flex align-items-center gap-2 gap-sm-3" style="cursor: pointer;" onclick="switchSection('home')">
                 <div class="brand-icon d-flex align-items-center justify-content-center bg-primary text-white rounded-3" style="width: 40px; height: 40px;">
                     <i class="fa-solid fa-chart-pie fs-5"></i>
                 </div>
                 <div>
                     <h5 class="m-0 fw-bold" style="letter-spacing: -0.02em;">BUSINESS MATRIX</h5>
                     <span class="text-muted small d-none d-xl-inline" id="header-subtitle">Indian Domestic &amp; Outside India Business Ideas</span>
+                </div>
                 </div>
             </div>
 
@@ -4436,6 +4583,7 @@
         </div>
     </header>
 
+    <div class="bm-sidebar-backdrop" id="bm-sidebar-backdrop" onclick="toggleMobileSidebar(false)"></div>
     <div class="container-fluid">
         <div class="row">
             <!-- SIDEBAR NAVIGATION -->
@@ -8656,6 +8804,13 @@
                 sidebarEl.classList.toggle('d-md-block', !isHome);
                 sidebarEl.style.display = isHome ? 'none' : '';
             }
+            const mobileToggleBtn = document.getElementById('bm-mobile-sidebar-toggle');
+            if (mobileToggleBtn) {
+                mobileToggleBtn.classList.toggle('is-available', !isHome);
+            }
+            if (typeof toggleMobileSidebar === 'function') {
+                toggleMobileSidebar(false);
+            }
             if (mainEl) {
                 mainEl.className = isHome
                     ? 'col-12 px-md-4 py-4'
@@ -8723,10 +8878,24 @@
             }
         }
 
+        function toggleMobileSidebar(forceOpen) {
+            const sidebarEl = document.getElementById('bm-sidebar');
+            const backdropEl = document.getElementById('bm-sidebar-backdrop');
+            if (!sidebarEl) return;
+            const shouldOpen = typeof forceOpen === 'boolean'
+                ? forceOpen
+                : !sidebarEl.classList.contains('bm-drawer-open');
+            sidebarEl.classList.toggle('bm-drawer-open', shouldOpen);
+            if (backdropEl) {
+                backdropEl.classList.toggle('is-open', shouldOpen);
+            }
+        }
+
         // =========================================================================
         // PAGE NAVIGATION
         // =========================================================================
         function showPage(pageId) {
+            toggleMobileSidebar(false);
             if (document.getElementById('bm-app-shell')?.style.display === 'none') {
                 return;
             }
