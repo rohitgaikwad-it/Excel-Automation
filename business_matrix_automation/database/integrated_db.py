@@ -4270,6 +4270,11 @@ class IntegratedMatrixRepository:
                 cur.execute(
                     "SELECT COUNT(*) AS cnt FROM sqlite_master WHERE type='table' AND name IN ('import_data', 'export_data')"
                 )
+            elif self.is_postgres:
+                cur.execute(
+                    """SELECT COUNT(*) AS cnt FROM information_schema.tables
+                    WHERE table_schema = current_schema() AND table_name IN ('import_data', 'export_data')"""
+                )
             else:
                 cur.execute(
                     """SELECT COUNT(*) AS cnt FROM information_schema.TABLES
