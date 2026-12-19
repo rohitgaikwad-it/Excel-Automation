@@ -39,3 +39,4 @@ business_matrix_automation/output/*.xlsx
 .idea/
 .github/modernize/
 database_backup/
+database_backup/
