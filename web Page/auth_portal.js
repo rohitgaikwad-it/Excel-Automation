@@ -1706,6 +1706,24 @@
         }
     }
 
+    function formatUtcToLocal(dtStr) {
+        if (!dtStr) return 'Never';
+        const raw = String(dtStr).trim();
+        const iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
+        const withTz = /([zZ]|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`;
+        const d = new Date(withTz);
+        if (Number.isNaN(d.getTime())) return raw;
+        return d.toLocaleString(undefined, {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true,
+        });
+    }
+
     function formatUserStatusBadge(u) {
         if (!u.is_active) {
             return '<span class="badge bg-danger-subtle text-danger">Disabled</span>';
@@ -2365,7 +2383,7 @@
                         <td>${scopeCell}</td>
                         <td>${verifiedBadge}</td>
                         <td>${formatUserStatusBadge(u)}</td>
-                        <td class="small text-muted">${esc(u.last_login_at || 'Never')}</td>
+                        <td class="small text-muted">${esc(formatUtcToLocal(u.last_login_at))}</td>
                         <td>
                             <div class="d-flex gap-1 flex-wrap">
                                 ${!u.is_email_verified ? `<button class="btn btn-sm btn-outline-success py-0 px-2" onclick="window.AuthPortal.verifySuperAdminUser(${Number(u.id)}, true)">Verify</button>` : ''}
