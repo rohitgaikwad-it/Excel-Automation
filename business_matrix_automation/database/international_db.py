@@ -17,8 +17,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-import pymysql
-from pymysql.cursors import DictCursor
+try:
+    import pymysql
+    from pymysql.cursors import DictCursor
+except ImportError:
+    pymysql = None  # type: ignore[assignment]
+    DictCursor = None  # type: ignore[assignment,misc]
 
 from config.international_settings import (
     DEFAULT_ECONOMIC_SECTORS,
@@ -31,7 +35,11 @@ from database.investment_utils import (
     matching_investment_strings,
     summarize_investment_counts,
 )
-from database.mysql_pool import get_mysql_pool
+try:
+    from database.mysql_pool import get_mysql_pool
+except ImportError:
+    get_mysql_pool = None  # type: ignore[assignment]
+from database.pg_pool import get_pg_pool
 
 logger = logging.getLogger("business_matrix.international_db")
 
@@ -308,6 +316,10 @@ class InternationalDatabaseManager:
         return self.database_uri.startswith("sqlite:///")
 
     @property
+    def is_postgres(self) -> bool:
+        return self.database_uri.startswith("postgresql")
+
+    @property
     def sqlite_path(self) -> str:
         return self.database_uri.replace("sqlite:///", "", 1)
 
@@ -321,10 +333,10 @@ class InternationalDatabaseManager:
             return None
         if self._engine is None:
             kwargs: Dict[str, Any] = {"pool_pre_ping": True, "future": True}
-            if self.database_uri.startswith("mysql"):
+            if self.database_uri.startswith("mysql") or self.is_postgres:
                 settings = get_settings()
-                kwargs["pool_size"] = settings.mysql_pool_size
-                kwargs["max_overflow"] = settings.mysql_max_overflow
+                kwargs["pool_size"] = settings.pg_pool_size if self.is_postgres else settings.mysql_pool_size
+                kwargs["max_overflow"] = settings.pg_max_overflow if self.is_postgres else settings.mysql_max_overflow
                 kwargs["pool_recycle"] = 1800
             self._engine = create_engine(self.database_uri, **kwargs)
         return self._engine
@@ -367,6 +379,10 @@ class InternationalDatabaseManager:
                     raise
                 finally:
                     conn.close()
+        elif self.is_postgres:
+            pool = get_pg_pool(database_uri=self.database_uri, include_db=True)
+            with pool.transaction() as (cur, ph):
+                yield cur, ph
         else:
             pool = get_mysql_pool(database_uri=self.database_uri, include_db=True)
             with pool.transaction() as (cur, ph):
@@ -490,6 +506,10 @@ class InternationalDatabaseManager:
             with self._dbapi_tx() as (cur, ph):
                 if self.is_sqlite:
                     cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='business_ideas'")
+                    if cur.fetchone() is None:
+                        return
+                elif self.is_postgres:
+                    cur.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename = 'business_ideas'")
                     if cur.fetchone() is None:
                         return
                 else:
@@ -998,6 +1018,10 @@ class InternationalDatabaseManager:
             if self.is_sqlite:
                 cur.execute(
                     "SELECT COUNT(*) AS c FROM international_business_ideas WHERE date(research_date) >= date('now', '-7 days')"
+                )
+            elif self.is_postgres:
+                cur.execute(
+                    "SELECT COUNT(*) AS c FROM international_business_ideas WHERE research_date >= CURRENT_DATE - INTERVAL '7 days'"
                 )
             else:
                 cur.execute(
@@ -1614,7 +1638,11 @@ class InternationalDatabaseManager:
             recent_cond = (
                 "date(created_at) >= date('now', '-7 days')"
                 if self.is_sqlite
-                else "created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)"
+                else (
+                    "created_at >= NOW() - INTERVAL '7 days'"
+                    if self.is_postgres
+                    else "created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)"
+                )
             )
             adapt_cond = (
                 "LOWER(india_adaptation_possibility) IN ('high', 'medium')"

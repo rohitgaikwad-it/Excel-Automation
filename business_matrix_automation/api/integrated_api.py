@@ -1046,7 +1046,7 @@ def create_integrated_routes(
                 {
                     "connected": False,
                     "status": "Disconnected",
-                    "database_name": get_settings().mysql_database,
+                    "database_name": get_settings().pg_database if get_settings().is_postgres else get_settings().mysql_database,
                     "response_time_ms": 0.0,
                     "message": f"Database status check failed: {exc}",
                     "website_sync_status": "DISCONNECTED",
@@ -1328,7 +1328,7 @@ def create_integrated_routes(
             limit=max(1, min(2000, int(qp.get("limit", 500)))),
             offset=max(0, int(qp.get("offset", 0))),
         )
-        return JSONResponse({"ok": True, **res})
+        return JSONResponse(json.loads(json.dumps({"ok": True, **res}, default=str)))
 
     async def import_export_create(request: Request) -> JSONResponse:
         user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")
@@ -1527,7 +1527,7 @@ def create_integrated_routes(
             limit=limit_val,
             offset=offset_val,
         )
-        return JSONResponse({"ok": True, **res})
+        return JSONResponse(json.loads(json.dumps({"ok": True, **res}, default=str)))
 
     async def trade_portal_export(request: Request) -> Response:
         _user, denied = await asyncio.to_thread(guard.require_user, request, permission="ideas:browse")

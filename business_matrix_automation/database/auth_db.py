@@ -382,6 +382,8 @@ class AuthRepository:
                 conn.commit()
             finally:
                 conn.close()
+        elif self.repo.is_postgres:
+            logger.info("PostgreSQL database configured; skipping MySQL auth DDL bootstrap.")
         else:
             settings = get_settings()
             if self.repo.auto_create_mysql_db and settings.auto_create_mysql_db:
@@ -451,7 +453,7 @@ class AuthRepository:
                 row = cur.fetchone()
                 if row is None:
                     cur.execute(
-                        f"INSERT INTO roles (name, display_name, description, is_system) VALUES ({ph}, {ph}, {ph}, 1)",
+                        f"INSERT INTO roles (name, display_name, description, is_system) VALUES ({ph}, {ph}, {ph}, TRUE)",
                         (name, display_name, desc),
                     )
                     role_ids[name] = int(cur.lastrowid)
@@ -612,12 +614,12 @@ class AuthRepository:
                     password_hash,
                     full_name.strip(),
                     int(role_row["id"]),
-                    1 if is_active else 0,
-                    1 if is_email_verified else 0,
+                    bool(is_active),
+                    bool(is_email_verified),
                     verified_at,
                     assigned_scope,
                     cats_json,
-                    1 if can_manage_users else 0,
+                    bool(can_manage_users),
                     created_by_user_id,
                 ),
             )
@@ -650,7 +652,7 @@ class AuthRepository:
             cur.execute(
                 f"""UPDATE users
                 SET password_hash = {ph}, full_name = {ph}, updated_at = CURRENT_TIMESTAMP
-                WHERE id = {ph} AND is_email_verified = 0""",
+                WHERE id = {ph} AND is_email_verified = FALSE""",
                 (password_hash, full_name.strip(), int(user_id)),
             )
         user = self.get_user_by_id(user_id, include_permissions=True)
@@ -662,7 +664,7 @@ class AuthRepository:
         with self.repo._tx() as (cur, ph):
             cur.execute(
                 f"""UPDATE users
-                SET is_email_verified = 1,
+                SET is_email_verified = TRUE,
                     email_verified_at = COALESCE(email_verified_at, {ph}),
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = {ph}""",
@@ -765,6 +767,23 @@ class AuthRepository:
                     cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json TEXT")
                 if "allowed_subcategories_json" not in cols:
                     cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json TEXT")
+        elif self.repo.is_postgres:
+            with self.repo._tx() as (cur, _):
+                cur.execute(
+                    """SELECT column_name FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'user_subscriptions'"""
+                )
+                sub_cols = {str(r.get("column_name") or "").lower() for r in cur.fetchall()}
+                if "allowed_scale" not in sub_cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_scale VARCHAR(64) NOT NULL DEFAULT 'All'")
+                if "max_ideas" not in sub_cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN max_ideas INT NOT NULL DEFAULT 0")
+                if "allowed_section" not in sub_cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_section VARCHAR(32) NOT NULL DEFAULT 'all'")
+                if "allowed_categories_json" not in sub_cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json TEXT NULL")
+                if "allowed_subcategories_json" not in sub_cols:
+                    cur.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json TEXT NULL")
         else:
             conn = self.repo._connect_mysql(include_db=True)
             try:
@@ -794,7 +813,7 @@ class AuthRepository:
                 """SELECT COUNT(*) AS c
                 FROM users u
                 JOIN roles r ON r.id = u.role_id
-                WHERE r.name = 'super_admin' AND u.is_active = 1"""
+                WHERE r.name = 'super_admin' AND u.is_active = TRUE"""
             )
             return int(cur.fetchone()["c"])
 
@@ -879,9 +898,9 @@ class AuthRepository:
             if k not in allowed or v is None:
                 continue
             if k in {"is_active", "can_manage_users"}:
-                filtered[k] = 1 if bool(v) else 0
+                filtered[k] = bool(v)
             elif k == "is_email_verified":
-                verified_flag = 1 if bool(v) else 0
+                verified_flag = bool(v)
                 filtered[k] = verified_flag
                 filtered["email_verified_at"] = fmt_dt(utc_now()) if verified_flag else None
             else:
@@ -929,15 +948,15 @@ class AuthRepository:
             # Invalidate any prior unused OTP challenges for this email & purpose
             cur.execute(
                 f"""UPDATE email_otp_verification
-                SET is_used = 1
-                WHERE normalized_email = {ph} AND purpose = {ph} AND is_used = 0""",
+                SET is_used = TRUE
+                WHERE normalized_email = {ph} AND purpose = {ph} AND is_used = FALSE""",
                 (norm, purpose),
             )
             cur.execute(
                 f"""INSERT INTO email_otp_verification (
                     user_id, email, normalized_email, purpose, otp_hash, otp_salt,
                     attempts, max_attempts, resend_count, is_used, expires_at, last_sent_at, ip_address, created_at
-                ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 0, {ph}, {ph}, 0, {ph}, {ph}, {ph}, {ph})""",
+                ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, 0, {ph}, {ph}, FALSE, {ph}, {ph}, {ph}, {ph})""",
                 (
                     user_id,
                     email.strip(),
@@ -957,7 +976,7 @@ class AuthRepository:
 
     def get_latest_otp(self, email: str, purpose: str, unused_only: bool = True) -> Optional[Dict[str, Any]]:
         norm = normalize_email(email)
-        extra = "AND is_used = 0" if unused_only else ""
+        extra = "AND is_used = FALSE" if unused_only else ""
         with self.repo._tx() as (cur, ph):
             cur.execute(
                 f"""SELECT * FROM email_otp_verification
@@ -973,9 +992,9 @@ class AuthRepository:
             cur.execute(
                 f"""UPDATE email_otp_verification
                 SET attempts = attempts + 1,
-                    is_used = CASE WHEN {ph} = 1 OR (attempts + 1) >= max_attempts THEN 1 ELSE is_used END
+                    is_used = CASE WHEN {ph} OR (attempts + 1) >= max_attempts THEN TRUE ELSE is_used END
                 WHERE id = {ph}""",
-                (1 if invalidate else 0, int(otp_id)),
+                (bool(invalidate), int(otp_id)),
             )
             cur.execute(f"SELECT attempts FROM email_otp_verification WHERE id = {ph}", (int(otp_id),))
             row = cur.fetchone()
@@ -987,14 +1006,14 @@ class AuthRepository:
             if mark_verified:
                 cur.execute(
                     f"""UPDATE email_otp_verification
-                    SET is_used = 1, verified_at = {ph}
+                    SET is_used = TRUE, verified_at = {ph}
                     WHERE id = {ph}""",
                     (now_str, int(otp_id)),
                 )
             else:
                 cur.execute(
                     f"""UPDATE email_otp_verification
-                    SET is_used = 1
+                    SET is_used = TRUE
                     WHERE id = {ph}""",
                     (int(otp_id),),
                 )
@@ -1423,9 +1442,9 @@ class AuthRepository:
             )
             by_role = {r["role_name"]: int(r["cnt"]) for r in cur.fetchall()}
 
-            cur.execute("SELECT COUNT(*) AS c FROM users WHERE is_active = 1")
+            cur.execute("SELECT COUNT(*) AS c FROM users WHERE is_active = TRUE")
             active_users = int(cur.fetchone()["c"])
-            cur.execute("SELECT COUNT(*) AS c FROM users WHERE is_email_verified = 1")
+            cur.execute("SELECT COUNT(*) AS c FROM users WHERE is_email_verified = TRUE")
             verified_users = int(cur.fetchone()["c"])
 
             now_str = fmt_dt(utc_now())

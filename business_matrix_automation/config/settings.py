@@ -278,6 +278,15 @@ class Settings:
     mysql_max_overflow: int = field(default_factory=lambda: _env_int("MYSQL_MAX_OVERFLOW", 20))
     auto_create_mysql_db: bool = field(default_factory=lambda: _env_bool("AUTO_CREATE_MYSQL_DB", True))
 
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "").strip())
+    pg_host: str = field(default_factory=lambda: (os.getenv("PGHOST") or "127.0.0.1").strip())
+    pg_port: int = field(default_factory=lambda: _env_int("PGPORT", 5432))
+    pg_user: str = field(default_factory=lambda: (os.getenv("PGUSER") or "postgres").strip())
+    pg_password: str = field(default_factory=lambda: os.getenv("PGPASSWORD", ""))
+    pg_database: str = field(default_factory=lambda: (os.getenv("PGDATABASE") or "postgres4").strip())
+    pg_pool_size: int = field(default_factory=lambda: _env_int("PG_POOL_SIZE", 10))
+    pg_max_overflow: int = field(default_factory=lambda: _env_int("PG_MAX_OVERFLOW", 20))
+
     batch_size: int = field(default_factory=lambda: _env_int("BATCH_SIZE", 25))
     max_retries: int = field(default_factory=lambda: _env_int("MAX_RETRIES", 3))
     retry_base_delay: float = field(default_factory=lambda: _env_float("RETRY_BASE_DELAY", 2.0))
@@ -362,21 +371,49 @@ class Settings:
             directory.mkdir(parents=True, exist_ok=True)
 
     @property
+    def is_postgres(self) -> bool:
+        """Return True when configured to use PostgreSQL."""
+        return self.sqlalchemy_database_uri.startswith("postgresql")
+
+    @property
     def sqlalchemy_database_uri(self) -> str:
         from urllib.parse import quote_plus
 
-        user = quote_plus(self.mysql_user)
-        password = quote_plus(self.mysql_password)
-        return (
-            f"mysql+pymysql://{user}:{password}"
-            f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
-            "?charset=utf8mb4"
-        )
+        if self.database_url:
+            uri = self.database_url
+            if uri.startswith("postgres://"):
+                uri = "postgresql+psycopg2://" + uri[len("postgres://"):]
+            elif uri.startswith("postgresql://") and "+" not in uri.split("://", 1)[0]:
+                uri = "postgresql+psycopg2://" + uri[len("postgresql://"):]
+            return uri
+
+        if os.getenv("MYSQL_DATABASE") or os.getenv("MYSQL_HOST"):
+            user = quote_plus(self.mysql_user)
+            password = quote_plus(self.mysql_password)
+            return (
+                f"mysql+pymysql://{user}:{password}"
+                f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
+                "?charset=utf8mb4"
+            )
+
+        user = quote_plus(self.pg_user)
+        password = quote_plus(self.pg_password)
+        return f"postgresql+psycopg2://{user}:{password}@{self.pg_host}:{self.pg_port}/{self.pg_database}"
 
     @property
     def sqlalchemy_server_uri(self) -> str:
         """URI without database name for initial schema bootstrap."""
         from urllib.parse import quote_plus
+
+        if self.is_postgres:
+            from urllib.parse import urlparse
+
+            parsed = urlparse(self.sqlalchemy_database_uri)
+            host = parsed.hostname or self.pg_host
+            port = parsed.port or self.pg_port
+            user = parsed.username or quote_plus(self.pg_user)
+            password = parsed.password if parsed.password is not None else quote_plus(self.pg_password)
+            return f"postgresql+psycopg2://{user}:{password}@{host}:{port}/postgres"
 
         user = quote_plus(self.mysql_user)
         password = quote_plus(self.mysql_password)

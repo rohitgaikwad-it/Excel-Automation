@@ -17,8 +17,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-import pymysql
-from pymysql.cursors import DictCursor
+try:
+    import pymysql
+    from pymysql.cursors import DictCursor
+except ImportError:
+    pymysql = None  # type: ignore[assignment]
+    DictCursor = None  # type: ignore[assignment,misc]
 
 from config.international_settings import DEFAULT_ECONOMIC_SECTORS, normalize_taxonomy_name
 from config.settings import BASE_DIR, UNVERIFIED_MARKER, get_settings
@@ -32,7 +36,11 @@ from database.investment_utils import (
     matching_investment_strings,
     summarize_investment_counts,
 )
-from database.mysql_pool import get_mysql_pool
+try:
+    from database.mysql_pool import get_mysql_pool
+except ImportError:
+    get_mysql_pool = None  # type: ignore[assignment]
+from database.pg_pool import get_pg_pool
 from excel.excel_reader import compute_business_fingerprint
 
 logger = logging.getLogger("business_matrix.integrated_db")
@@ -370,6 +378,10 @@ class IntegratedMatrixRepository:
         return self.database_uri.startswith("sqlite:///")
 
     @property
+    def is_postgres(self) -> bool:
+        return self.database_uri.startswith("postgresql")
+
+    @property
     def sqlite_path(self) -> str:
         return self.database_uri.replace("sqlite:///", "", 1)
 
@@ -407,6 +419,10 @@ class IntegratedMatrixRepository:
                     raise
                 finally:
                     conn.close()
+        elif self.is_postgres:
+            pool = get_pg_pool(database_uri=self.database_uri, include_db=True)
+            with pool.transaction() as (cur, ph):
+                yield cur, ph
         else:
             pool = get_mysql_pool(database_uri=self.database_uri, include_db=True)
             with pool.transaction() as (cur, ph):
@@ -477,6 +493,8 @@ class IntegratedMatrixRepository:
                 conn.commit()
             finally:
                 conn.close()
+        elif self.is_postgres:
+            logger.info("PostgreSQL database configured; skipping MySQL DDL bootstrap.")
         else:
             if self.auto_create_mysql_db and settings.auto_create_mysql_db:
                 try:
@@ -1803,14 +1821,26 @@ class IntegratedMatrixRepository:
         with self._tx() as (cur, _):
             cur.execute(
                 """SELECT es.id, es.name AS economic_sector, es.description,
-                    COUNT(DISTINCT bc.id) AS categories_count,
-                    COUNT(DISTINCT bs.id) AS subcategories_count,
-                    COUNT(DISTINCT bi.id) AS business_ideas_count
+                    COALESCE(bc_agg.categories_count, 0) AS categories_count,
+                    COALESCE(bs_agg.subcategories_count, 0) AS subcategories_count,
+                    COALESCE(bi_agg.business_ideas_count, 0) AS business_ideas_count
                 FROM economic_sectors es
-                LEFT JOIN business_categories bc ON bc.sector_id = es.id
-                LEFT JOIN business_subcategories bs ON bs.category_id = bc.id
-                LEFT JOIN business_ideas bi ON bi.sector_id = es.id
-                GROUP BY es.id, es.name, es.description
+                LEFT JOIN (
+                    SELECT sector_id, COUNT(*) AS categories_count
+                    FROM business_categories
+                    GROUP BY sector_id
+                ) bc_agg ON bc_agg.sector_id = es.id
+                LEFT JOIN (
+                    SELECT bc.sector_id, COUNT(*) AS subcategories_count
+                    FROM business_subcategories bs
+                    JOIN business_categories bc ON bc.id = bs.category_id
+                    GROUP BY bc.sector_id
+                ) bs_agg ON bs_agg.sector_id = es.id
+                LEFT JOIN (
+                    SELECT sector_id, COUNT(*) AS business_ideas_count
+                    FROM business_ideas
+                    GROUP BY sector_id
+                ) bi_agg ON bi_agg.sector_id = es.id
                 ORDER BY business_ideas_count DESC, es.name ASC"""
             )
             sectors = [dict(r) for r in cur.fetchall()]
@@ -1848,15 +1878,22 @@ class IntegratedMatrixRepository:
             cur.execute(
                 f"""SELECT bc.id, bc.name AS category, bc.description, bc.source_scope,
                     es.id AS sector_id, es.name AS economic_sector,
-                    COUNT(DISTINCT bs.id) AS subcategories_count,
-                    COUNT(DISTINCT bi.id) AS business_ideas_count,
+                    COALESCE(bs_agg.subcategories_count, 0) AS subcategories_count,
+                    COALESCE(bi_agg.business_ideas_count, 0) AS business_ideas_count,
                     bc.created_at
                 FROM business_categories bc
                 JOIN economic_sectors es ON es.id = bc.sector_id
-                LEFT JOIN business_subcategories bs ON bs.category_id = bc.id
-                LEFT JOIN business_ideas bi ON bi.category_id = bc.id
+                LEFT JOIN (
+                    SELECT category_id, COUNT(*) AS subcategories_count
+                    FROM business_subcategories
+                    GROUP BY category_id
+                ) bs_agg ON bs_agg.category_id = bc.id
+                LEFT JOIN (
+                    SELECT category_id, COUNT(*) AS business_ideas_count
+                    FROM business_ideas
+                    GROUP BY category_id
+                ) bi_agg ON bi_agg.category_id = bc.id
                 {where_sql}
-                GROUP BY bc.id, bc.name, bc.description, bc.source_scope, es.id, es.name, bc.created_at
                 ORDER BY business_ideas_count DESC, bc.id DESC""",
                 tuple(params),
             )
@@ -2496,7 +2533,11 @@ class IntegratedMatrixRepository:
             recent_cond = (
                 "date(created_at) >= date('now', '-7 days')"
                 if self.is_sqlite
-                else "created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)"
+                else (
+                    "created_at >= NOW() - INTERVAL '7 days'"
+                    if self.is_postgres
+                    else "created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)"
+                )
             )
             cur.execute(
                 f"""SELECT
@@ -2794,21 +2835,28 @@ class IntegratedMatrixRepository:
         if cached is not None:
             return cached
         with self._tx() as (cur, _):
-            cur.execute(
-                """SELECT DISTINCT TRIM(SUBSTRING_INDEX(area, '(', 1)) AS area_label, COUNT(*) AS cnt
+            if self.is_sqlite:
+                area_sql = """SELECT TRIM(area) AS area_label, COUNT(*) AS cnt
                 FROM business_ideas
                 WHERE area IS NOT NULL AND area <> '' AND area <> 'Information Not Verified'
                 GROUP BY area_label
                 ORDER BY cnt DESC
                 LIMIT 25"""
-                if not self.is_sqlite
-                else """SELECT TRIM(area) AS area_label, COUNT(*) AS cnt
+            elif self.is_postgres:
+                area_sql = """SELECT DISTINCT TRIM(SPLIT_PART(area, '(', 1)) AS area_label, COUNT(*) AS cnt
                 FROM business_ideas
                 WHERE area IS NOT NULL AND area <> '' AND area <> 'Information Not Verified'
                 GROUP BY area_label
                 ORDER BY cnt DESC
                 LIMIT 25"""
-            )
+            else:
+                area_sql = """SELECT DISTINCT TRIM(SUBSTRING_INDEX(area, '(', 1)) AS area_label, COUNT(*) AS cnt
+                FROM business_ideas
+                WHERE area IS NOT NULL AND area <> '' AND area <> 'Information Not Verified'
+                GROUP BY area_label
+                ORDER BY cnt DESC
+                LIMIT 25"""
+            cur.execute(area_sql)
             areas = [str(r["area_label"]).strip()[:90] for r in cur.fetchall() if r["area_label"] and str(r["area_label"]).strip()]
 
             cur.execute(
@@ -3119,14 +3167,24 @@ class IntegratedMatrixRepository:
                     else max(ind_upd, intl_upd)
                 )
             )
-            pool_stats = None if self.is_sqlite else get_mysql_pool(database_uri=self.database_uri, include_db=True).stats()
+            s_cfg = get_settings()
+            if self.is_postgres:
+                db_name = s_cfg.pg_database
+                pool_stats = None
+                db_engine_label = "PostgreSQL"
+            elif self.is_sqlite:
+                pool_stats = None
+                db_engine_label = "SQLite"
+            else:
+                pool_stats = get_mysql_pool(database_uri=self.database_uri, include_db=True).stats()
+                db_engine_label = "MySQL"
 
             return {
                 "connected": True,
                 "status": "Connected",
                 "database_name": db_name,
                 "response_time_ms": response_time_ms,
-                "message": f"Connected to MySQL database '{db_name}' in {response_time_ms} ms.",
+                "message": f"Connected to {db_engine_label} database '{db_name}' in {response_time_ms} ms.",
                 "indian_table": "business_ideas",
                 "indian_count": ind_cnt,
                 "indian_last_updated": ind_upd,
@@ -3316,8 +3374,9 @@ class IntegratedMatrixRepository:
                 tm["svc_count"] += item["svc_cnt"]
                 tm["trd_count"] += item["trd_cnt"]
 
+        db_label = "PostgreSQL" if self.is_postgres else ("SQLite" if self.is_sqlite else "MySQL")
         return {
-            "source": "MySQL: gdp_sectors",
+            "source": f"{db_label}: gdp_sectors",
             "sectors": sectors,
             "tier_summary": list(tier_map.values()),
         }

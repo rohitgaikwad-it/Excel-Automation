@@ -404,7 +404,8 @@ def create_international_api_app(
             await asyncio.to_thread(ensure_db_initialized)
         ok, msg = await asyncio.to_thread(db.test_connection)
         latency_ms = round((_time.perf_counter() - t0) * 1000.0, 2)
-        db_name = "sqlite" if db.is_sqlite else get_settings().mysql_database
+        s = get_settings()
+        db_name = "sqlite" if db.is_sqlite else (s.pg_database if s.is_postgres else s.mysql_database)
         return JSONResponse(
             {
                 "status": "ok" if ok else "error",

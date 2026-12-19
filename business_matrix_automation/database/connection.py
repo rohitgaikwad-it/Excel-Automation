@@ -15,11 +15,17 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 
-import pymysql
-from pymysql.cursors import DictCursor
+try:
+    import pymysql
+    from pymysql.cursors import DictCursor
+    from database.mysql_pool import get_mysql_pool
+except ImportError:
+    pymysql = None  # type: ignore[assignment]
+    DictCursor = None  # type: ignore[assignment,misc]
+    get_mysql_pool = None  # type: ignore[assignment]
 
 from config.settings import BASE_DIR, get_settings
-from database.mysql_pool import get_mysql_pool
+from database.pg_pool import get_pg_pool
 from excel.excel_reader import compute_business_fingerprint
 
 logger = logging.getLogger("business_matrix.database")
@@ -169,6 +175,10 @@ class DatabaseManager:
         return self.database_uri.startswith("sqlite:///")
 
     @property
+    def is_postgres(self) -> bool:
+        return self.database_uri.startswith("postgresql")
+
+    @property
     def sqlite_path(self) -> str:
         return self.database_uri.replace("sqlite:///", "", 1)
 
@@ -182,10 +192,10 @@ class DatabaseManager:
             return _DummyEngine()
         if self._engine is None:
             kwargs: Dict[str, Any] = {"pool_pre_ping": True, "future": True}
-            if self.database_uri.startswith("mysql"):
+            if self.database_uri.startswith("mysql") or self.is_postgres:
                 settings = get_settings()
-                kwargs["pool_size"] = settings.mysql_pool_size
-                kwargs["max_overflow"] = settings.mysql_max_overflow
+                kwargs["pool_size"] = settings.pg_pool_size if self.is_postgres else settings.mysql_pool_size
+                kwargs["max_overflow"] = settings.pg_max_overflow if self.is_postgres else settings.mysql_max_overflow
                 kwargs["pool_recycle"] = 1800
             self._engine = create_engine(self.database_uri, **kwargs)
         return self._engine
@@ -229,6 +239,10 @@ class DatabaseManager:
                     raise
                 finally:
                     conn.close()
+        elif self.is_postgres:
+            pool = get_pg_pool(database_uri=self.database_uri, include_db=True)
+            with pool.transaction() as (cur, ph):
+                yield cur, ph
         else:
             pool = get_mysql_pool(database_uri=self.database_uri, include_db=True)
             with pool.transaction() as (cur, ph):
@@ -268,6 +282,8 @@ class DatabaseManager:
                 conn.commit()
             finally:
                 conn.close()
+        elif self.is_postgres:
+            logger.info("PostgreSQL database configured; assuming schema '%s' is initialized.", self.tbl_ideas)
         else:
             if self.auto_create_mysql_db and settings.auto_create_mysql_db:
                 try:

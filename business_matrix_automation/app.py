@@ -16,9 +16,32 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
+
+
+def _ensure_project_venv() -> None:
+    """Re-exec with the project's venv Python if invoked from a global Python without project deps."""
+    venv_py = Path(__file__).resolve().parent / "venv" / "Scripts" / "python.exe"
+    if not venv_py.exists():
+        return
+    try:
+        if Path(sys.executable).resolve() == venv_py.resolve():
+            return
+    except OSError:
+        return
+    try:
+        import psycopg2  # noqa: F401
+        return
+    except ImportError:
+        pass
+    res = subprocess.run([str(venv_py), str(Path(__file__).resolve()), *sys.argv[1:]])
+    raise SystemExit(res.returncode)
+
+
+_ensure_project_venv()
 
 from automation.batch_processor import BatchProcessor
 from automation.task_manager import BackgroundTaskManager
@@ -72,7 +95,6 @@ def main_cli() -> int:
 
     if args.create_super_admin:
         import getpass
-        import os
 
         from api.auth_service import AuthError, provision_super_admin
         from database.auth_db import AuthRepository

@@ -77,9 +77,9 @@ class TestBatchAndDatabase(unittest.TestCase):
     def test_end_to_end_batch_processor_with_db_and_excel(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_path = Path(tmp_dir)
-            sample_xlsx = BASE_DIR / "input" / "business_ideas.xlsx"
-            work_xlsx = tmp_path / "batch_test.xlsx"
-            shutil.copy2(sample_xlsx, work_xlsx)
+            from tests.test_excel_pipeline import _build_fixture_workbook
+
+            work_xlsx = _build_fixture_workbook(tmp_path / "batch_test.xlsx")
 
             db_path = tmp_path / "test_business_matrix.db"
             db = DatabaseManager(database_uri=f"sqlite:///{db_path}", auto_create_mysql_db=False)
