@@ -494,7 +494,20 @@ class IntegratedMatrixRepository:
             finally:
                 conn.close()
         elif self.is_postgres:
-            logger.info("PostgreSQL database configured; skipping MySQL DDL bootstrap.")
+            pg_schema_path = BASE_DIR / "database" / "postgres_schema.sql"
+            with self._tx() as (cur, _):
+                cur.execute("SELECT to_regclass('public.users') AS u, to_regclass('public.gdp_sectors') AS g")
+                row = cur.fetchone() or {}
+                has_users = row.get("u") if isinstance(row, dict) else row[0]
+                has_gdp = row.get("g") if isinstance(row, dict) else row[1]
+                if (not has_users or not has_gdp) and pg_schema_path.exists():
+                    logger.info("Bootstrapping PostgreSQL schema from %s...", pg_schema_path.name)
+                    pg_sql = pg_schema_path.read_text(encoding="utf-8")
+                    cur.execute(pg_sql)
+                    cur.execute("SET search_path TO public")
+                    logger.info("PostgreSQL schema bootstrapped successfully.")
+                else:
+                    logger.info("PostgreSQL database configured; core tables already present.")
         else:
             if self.auto_create_mysql_db and settings.auto_create_mysql_db:
                 try:
