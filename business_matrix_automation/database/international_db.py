@@ -2611,10 +2611,10 @@ class InternationalDatabaseManager:
                     COUNT(*) AS total_ideas,
                     SUM(CASE WHEN ai_implementation = 'Yes' THEN 1 ELSE 0 END) AS ai_enabled,
                     SUM(CASE WHEN robots_used = 'Yes' THEN 1 ELSE 0 END) AS robots_used,
-                    SUM(CASE WHEN INSTR(LOWER(business_type), 'micro') > 0 THEN 1 ELSE 0 END) AS micro_cnt,
-                    SUM(CASE WHEN INSTR(LOWER(business_type), 'small') > 0 THEN 1 ELSE 0 END) AS small_cnt,
-                    SUM(CASE WHEN INSTR(LOWER(business_type), 'medium') > 0 THEN 1 ELSE 0 END) AS med_cnt,
-                    SUM(CASE WHEN INSTR(LOWER(business_type), 'startup') > 0 THEN 1 ELSE 0 END) AS startup_cnt
+                    SUM(CASE WHEN LOWER(COALESCE(business_type, '')) LIKE '%micro%' THEN 1 ELSE 0 END) AS micro_cnt,
+                    SUM(CASE WHEN LOWER(COALESCE(business_type, '')) LIKE '%small%' THEN 1 ELSE 0 END) AS small_cnt,
+                    SUM(CASE WHEN LOWER(COALESCE(business_type, '')) LIKE '%medium%' THEN 1 ELSE 0 END) AS med_cnt,
+                    SUM(CASE WHEN LOWER(COALESCE(business_type, '')) LIKE '%startup%' THEN 1 ELSE 0 END) AS startup_cnt
                 FROM international_business_ideas
                 WHERE {where_sql}""",
                 tuple(params),
