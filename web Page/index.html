@@ -3900,6 +3900,163 @@
             min-width: 0;
             max-width: 100%;
         }
+        /* User Avatar & Welcome Back Banner */
+        .bm-avatar-circle {
+            width: 26px;
+            height: 26px;
+            border-radius: 9999px;
+            overflow: hidden;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #3b82f6, #0d9488);
+            color: #ffffff;
+            font-size: 0.7rem;
+            font-weight: 800;
+            flex-shrink: 0;
+            border: 1.5px solid rgba(255, 255, 255, 0.75);
+        }
+        .bm-avatar-circle img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+        .bm-avatar-circle.bm-avatar-lg {
+            width: 40px;
+            height: 40px;
+            font-size: 0.95rem;
+        }
+        .bm-avatar-circle.bm-avatar-xl {
+            width: 58px;
+            height: 58px;
+            font-size: 1.25rem;
+        }
+        .bm-welcome-banner {
+            position: relative;
+            overflow: hidden;
+            border-radius: 18px;
+            padding: 20px 24px;
+            margin-bottom: 18px;
+            background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 55%, #bfdbfe 100%);
+            border: 1px solid #bfdbfe;
+            color: #0f172a;
+            box-shadow: 0 6px 20px rgba(37, 99, 235, 0.10);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+        [data-theme="dark"] .bm-welcome-banner,
+        [data-theme="navy"] .bm-welcome-banner {
+            background: linear-gradient(135deg, #0f2247 0%, #153166 58%, #1e40af 100%);
+            border-color: rgba(96, 165, 250, 0.32);
+            color: #f8fafc;
+        }
+        .bm-welcome-copy {
+            position: relative;
+            z-index: 2;
+        }
+        .bm-welcome-eyebrow {
+            font-size: 1.05rem;
+            font-weight: 600;
+            line-height: 1.2;
+            opacity: 0.92;
+        }
+        .bm-welcome-name {
+            font-size: clamp(1.35rem, 2.8vw, 1.95rem);
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            color: #1e3a8a;
+            margin: 2px 0 6px;
+        }
+        [data-theme="dark"] .bm-welcome-name,
+        [data-theme="navy"] .bm-welcome-name {
+            color: #93c5fd;
+        }
+        .bm-welcome-sub {
+            font-size: 0.86rem;
+            color: #475569;
+            margin: 0;
+        }
+        [data-theme="dark"] .bm-welcome-sub,
+        [data-theme="navy"] .bm-welcome-sub {
+            color: #cbd5e1;
+        }
+        .bm-welcome-art {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            height: 100%;
+            width: 220px;
+            max-width: 48%;
+            pointer-events: none;
+            opacity: 0.55;
+            z-index: 1;
+        }
+        .bm-mob-home-only {
+            display: none;
+        }
+        @media (max-width: 767.98px) {
+            .bm-welcome-banner {
+                padding: 16px 16px;
+                border-radius: 16px;
+                margin-bottom: 14px;
+            }
+            .bm-mob-home-only {
+                display: block;
+            }
+            .bm-mob-kpi-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+            .bm-mob-kpi-card {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 12px;
+                border-radius: 14px;
+                background: var(--bg-card);
+                border: 1px solid var(--border-color);
+                box-shadow: var(--card-shadow);
+                cursor: pointer;
+            }
+            .bm-mob-kpi-ico {
+                width: 38px;
+                height: 38px;
+                border-radius: 9999px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+                font-size: 0.95rem;
+                flex-shrink: 0;
+            }
+            .bm-mob-qa-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-bottom: 14px;
+            }
+            .bm-mob-qa-btn {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 12px;
+                border-radius: 12px;
+                border: 1px solid var(--border-color);
+                background: var(--bg-card);
+                color: var(--text-main);
+                font-size: 0.82rem;
+                font-weight: 700;
+                text-align: left;
+                width: 100%;
+                cursor: pointer;
+            }
+        }
         body.bm-scroll-locked {
             overflow: hidden !important;
             touch-action: none;
@@ -4869,54 +5026,39 @@
                 </button>
             </nav>
 
-            <!-- RIGHT: SETTINGS (WITH YELLOW CIRCLE POINT) & ACCOUNT MENU -->
+            <!-- RIGHT: ACCOUNT MENU (WITH THEME OPTION) -->
             <div class="d-flex align-items-center gap-2">
-                <div class="dropdown" id="bm-settings-dropdown">
-                    <button class="bm-settings-btn dropdown-toggle" type="button" id="themeDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Platform Settings, Live Sync &amp; Theme">
-                        <span class="bm-settings-yellow-dot" aria-hidden="true"></span>
-                        <i class="fa-solid fa-gear text-primary"></i>
-                        <span class="d-none d-sm-inline">Settings</span>
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-end shadow bm-settings-menu" aria-labelledby="themeDropdown">
-                        <div class="bm-settings-section-label">Live System Status</div>
-                        <div class="d-flex flex-column gap-2 mb-3">
-                            <div>
-                                <span id="live-sse-badge" class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 rounded-pill small w-100 text-start">
-                                    <i class="fa-solid fa-circle-dot me-1"></i>Connecting...
-                                </span>
-                            </div>
-                            <div>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start" id="section-status-badge">
-                                    <i class="fa-solid fa-database me-1"></i> MySQL: business_ideas
-                                </span>
-                            </div>
-                        </div>
-
-                        <div class="bm-settings-section-label d-flex justify-content-between align-items-center">
-                            <span>Theme</span>
-                            <span id="current-theme-label" class="text-primary">White Theme</span>
-                        </div>
-                        <div class="d-flex flex-column gap-1 mb-2">
-                            <button type="button" class="bm-theme-chip" onclick="setTheme('light')"><i class="fa-solid fa-sun text-warning"></i>White Theme (Light)</button>
-                            <button type="button" class="bm-theme-chip" onclick="setTheme('dark')"><i class="fa-solid fa-moon text-primary"></i>Dark Theme</button>
-                        </div>
-                    </div>
-                </div>
+                <span id="live-sse-badge" class="d-none"></span>
+                <span id="section-status-badge" class="d-none"></span>
 
                 <div class="dropdown" id="bm-user-dropdown">
-                    <button class="btn btn-sm btn-primary dropdown-toggle d-flex align-items-center gap-2 fw-semibold" type="button" id="bm-user-menu-btn" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 9999px; padding: 6px 12px;">
-                        <i class="fa-solid fa-circle-user"></i>
+                    <button class="btn btn-sm btn-primary dropdown-toggle d-flex align-items-center gap-2 fw-semibold" type="button" id="bm-user-menu-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="border-radius: 9999px; padding: 4px 12px 4px 6px;">
+                        <span class="bm-avatar-circle" id="bm-user-avatar">U</span>
                         <span id="bm-user-name-label">Account</span>
                         <span class="badge bg-light text-dark" id="bm-user-role-badge">USER</span>
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="bm-user-menu-btn" style="background-color: var(--bg-card); border-color: var(--border-color); min-width: 230px;">
-                        <li class="px-3 py-2 border-bottom small">
-                            <div class="fw-bold" id="bm-menu-full-name">Signed In User</div>
-                            <div class="text-muted text-truncate" id="bm-menu-email">user@example.com</div>
+                    <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="bm-user-menu-btn" style="background-color: var(--bg-card); border-color: var(--border-color); min-width: 240px;">
+                        <li class="px-3 py-2 border-bottom small d-flex align-items-center gap-2">
+                            <span class="bm-avatar-circle bm-avatar-lg" id="bm-menu-avatar">U</span>
+                            <div style="min-width: 0; flex: 1;">
+                                <div class="fw-bold text-truncate" id="bm-menu-full-name">Signed In User</div>
+                                <div class="text-muted text-truncate" id="bm-menu-email">user@example.com</div>
+                            </div>
                         </li>
                         <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="window.AuthPortal && window.AuthPortal.openAccountPage('page_user_favourites')"><i class="fa-solid fa-heart text-danger me-2"></i>Saved Favourites</a></li>
                         <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="window.AuthPortal && window.AuthPortal.openAccountPage('page_user_profile')"><i class="fa-solid fa-id-card text-primary me-2"></i>My Profile &amp; Activity</a></li>
                         <li><a class="dropdown-item py-2" href="javascript:void(0)" onclick="window.AuthPortal && window.AuthPortal.openAccountPage('page_user_subscription')"><i class="fa-solid fa-gem text-info me-2"></i>Subscription Details</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li class="px-3 py-1">
+                            <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);">
+                                <span>Theme</span>
+                                <span id="current-theme-label" class="text-primary">Dark Theme</span>
+                            </div>
+                            <div class="d-flex flex-column gap-1">
+                                <button type="button" class="bm-theme-chip" onclick="setTheme('light')"><i class="fa-solid fa-sun text-warning"></i>White Theme (Light)</button>
+                                <button type="button" class="bm-theme-chip" onclick="setTheme('dark')"><i class="fa-solid fa-moon text-primary"></i>Dark Theme</button>
+                            </div>
+                        </li>
                         <li class="d-none" id="bm-menu-admin-item"><a class="dropdown-item py-2" href="javascript:void(0)" onclick="switchSection('admin')"><i class="fa-solid fa-user-shield text-primary me-2"></i>Admin Console</a></li>
                         <li class="d-none" id="bm-menu-superadmin-item"><a class="dropdown-item py-2" href="javascript:void(0)" onclick="switchSection('superadmin')"><i class="fa-solid fa-crown text-warning me-2"></i>Super Admin Console</a></li>
                         <li><hr class="dropdown-divider"></li>
@@ -4947,7 +5089,7 @@
                         <a class="nav-link" onclick="switchSection('out_of_india')"><i class="fa-solid fa-earth-americas"></i>Global Ideas</a>
                         <a class="nav-link" onclick="switchSection('gdp')"><i class="fa-solid fa-landmark"></i>GDP Sectors</a>
                         <a class="nav-link" onclick="switchSection('import_export')"><i class="fa-solid fa-ship"></i>Import &amp; Export</a>
-                        <a class="nav-link" onclick="switchSection('automation')"><i class="fa-solid fa-file-excel"></i>Automation</a>
+                        <a class="nav-link d-none" id="bm-mob-drawer-automation" onclick="switchSection('automation')"><i class="fa-solid fa-file-excel"></i>Automation</a>
                         <a class="nav-link" onclick="window.AuthPortal && window.AuthPortal.openAccountPage('page_user_profile')"><i class="fa-solid fa-id-card"></i>My Profile</a>
                         <a class="nav-link d-none" id="bm-mob-drawer-admin" onclick="switchSection('admin')"><i class="fa-solid fa-user-shield"></i>Admin Console</a>
                         <a class="nav-link d-none" id="bm-mob-drawer-superadmin" onclick="switchSection('superadmin')"><i class="fa-solid fa-crown"></i>Super Admin</a>
@@ -5121,6 +5263,69 @@
                 <!-- ========================================================================= -->
                 <div class="page-view" id="page_home" style="display: block;">
                     <div class="bm-home-shell">
+                        <!-- WELCOME BACK USER BANNER (DESKTOP & MOBILE) -->
+                        <div class="bm-welcome-banner" id="bm-welcome-banner">
+                            <div class="bm-welcome-copy">
+                                <div class="bm-welcome-eyebrow">Welcome Back,</div>
+                                <div class="bm-welcome-name" id="bm-welcome-user-name">Business Matrix Member!</div>
+                                <p class="bm-welcome-sub">Explore business opportunities across India &amp; Global Markets</p>
+                            </div>
+                            <svg class="bm-welcome-art" viewBox="0 0 240 120" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+                                <path d="M10 120 L10 86 L34 86 L34 120 M42 120 L42 66 L70 66 L70 120 M78 120 L78 48 L104 48 L104 120 M112 120 L112 72 L140 72 L140 120 M148 120 L148 40 L176 40 L176 120 M184 120 L184 58 L216 58 L216 120" fill="#3b82f6" opacity="0.28"/>
+                                <polyline points="98,52 132,32 158,44 204,14" fill="none" stroke="#2563eb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.72"/>
+                                <polygon points="208,10 190,12 203,26" fill="#2563eb" opacity="0.78"/>
+                            </svg>
+                        </div>
+
+                        <!-- MOBILE-ONLY QUICK KPI & QUICK ACTIONS (MIRRORS MOBILE APP DASHBOARD) -->
+                        <div class="bm-mob-home-only">
+                            <div class="bm-mob-kpi-grid">
+                                <div class="bm-mob-kpi-card" onclick="switchSection('india')">
+                                    <span class="bm-mob-kpi-ico" style="background: #2563eb;"><i class="fa-solid fa-briefcase"></i></span>
+                                    <div>
+                                        <div class="text-muted" style="font-size: 0.7rem; font-weight: 600;">India Ideas</div>
+                                        <div class="fw-bold" style="font-size: 1.05rem;" id="bm-mob-kpi-india">200K+</div>
+                                    </div>
+                                </div>
+                                <div class="bm-mob-kpi-card" onclick="switchSection('out_of_india')">
+                                    <span class="bm-mob-kpi-ico" style="background: #16a34a;"><i class="fa-solid fa-earth-americas"></i></span>
+                                    <div>
+                                        <div class="text-muted" style="font-size: 0.7rem; font-weight: 600;">Global Ideas</div>
+                                        <div class="fw-bold" style="font-size: 1.05rem;" id="bm-mob-kpi-global">Live</div>
+                                    </div>
+                                </div>
+                                <div class="bm-mob-kpi-card" onclick="switchSection('gdp')">
+                                    <span class="bm-mob-kpi-ico" style="background: #f59e0b;"><i class="fa-solid fa-landmark"></i></span>
+                                    <div>
+                                        <div class="text-muted" style="font-size: 0.7rem; font-weight: 600;">GDP Sectors</div>
+                                        <div class="fw-bold" style="font-size: 1.05rem;">Analytics</div>
+                                    </div>
+                                </div>
+                                <div class="bm-mob-kpi-card" onclick="switchSection('import_export')">
+                                    <span class="bm-mob-kpi-ico" style="background: #7c3aed;"><i class="fa-solid fa-ship"></i></span>
+                                    <div>
+                                        <div class="text-muted" style="font-size: 0.7rem; font-weight: 600;">Import / Export</div>
+                                        <div class="fw-bold" style="font-size: 1.05rem;">Trade Hub</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="fw-bold small mb-2"><i class="fa-solid fa-bolt text-warning me-1"></i>Quick Actions</div>
+                            <div class="bm-mob-qa-grid">
+                                <button type="button" class="bm-mob-qa-btn" onclick="switchSection('india')">
+                                    <i class="fa-solid fa-magnifying-glass text-primary"></i><span>Explore Business Matrix</span>
+                                </button>
+                                <button type="button" class="bm-mob-qa-btn" onclick="switchSection('out_of_india')">
+                                    <i class="fa-solid fa-globe text-success"></i><span>Global Opportunities</span>
+                                </button>
+                                <button type="button" class="bm-mob-qa-btn" onclick="switchSection('import_export')">
+                                    <i class="fa-solid fa-cloud-arrow-up text-info"></i><span>Import / Export Data</span>
+                                </button>
+                                <button type="button" class="bm-mob-qa-btn" onclick="window.AuthPortal && window.AuthPortal.openAccountPage('page_user_favourites')">
+                                    <i class="fa-solid fa-heart text-danger"></i><span>Saved Favourites</span>
+                                </button>
+                            </div>
+                        </div>
+
                         <div class="bm-home-hero bm-animated-frame">
                             <div class="row g-4 align-items-center">
                                 <!-- LEFT SIDE: REAL ANIMATED BUSINESS MATRIX VISUALIZATION CHART (IMAGE 3 INSPIRED) -->
@@ -7991,6 +8196,19 @@
                         <div class="col-lg-6">
                             <div class="dash-card h-100">
                                 <h6 class="fw-bold text-primary mb-3"><i class="fa-solid fa-id-card me-2"></i>Personal Details</h6>
+                                <div class="d-flex align-items-center gap-3 mb-3 p-2 rounded-3 border" style="background: var(--bg-subtle-box);">
+                                    <span class="bm-avatar-circle bm-avatar-xl" id="bm-profile-avatar-preview">U</span>
+                                    <div class="d-flex flex-column gap-1">
+                                        <div class="small fw-bold">Profile Photo</div>
+                                        <div class="d-flex gap-2 flex-wrap">
+                                            <label class="btn btn-xs btn-outline-primary py-1 px-2 small mb-0" style="cursor: pointer;">
+                                                <i class="fa-solid fa-camera me-1"></i>Upload Photo
+                                                <input type="file" id="prof-avatar-input" accept="image/*" class="d-none">
+                                            </label>
+                                            <button type="button" class="btn btn-xs btn-outline-secondary py-1 px-2 small" id="prof-avatar-remove-btn">Remove</button>
+                                        </div>
+                                    </div>
+                                </div>
                                 <form id="profile-update-form">
                                     <div class="mb-2"><label class="form-label small fw-bold">Email</label><input type="text" class="form-control form-control-sm" id="prof-email" readonly></div>
                                     <div class="mb-2"><label class="form-label small fw-bold">Role</label><input type="text" class="form-control form-control-sm" id="prof-role" readonly></div>
@@ -8471,9 +8689,6 @@
             <button type="button" class="bm-mob-sheet-btn" onclick="toggleMobileMoreSheet(false); switchSection('import_export')">
                 <i class="fa-solid fa-ship text-primary"></i><span>Import &amp; Export</span>
             </button>
-            <button type="button" class="bm-mob-sheet-btn" onclick="toggleMobileMoreSheet(false); switchSection('automation')">
-                <i class="fa-solid fa-file-excel text-success"></i><span>Automation</span>
-            </button>
             <button type="button" class="bm-mob-sheet-btn d-none" id="bm-mob-btn-admin" onclick="toggleMobileMoreSheet(false); switchSection('admin')">
                 <i class="fa-solid fa-user-shield text-primary"></i><span>Admin Console</span>
             </button>
@@ -8774,10 +8989,13 @@
                 homeMobNav.style.display = isHome ? 'block' : 'none';
                 const admSecBtn = document.getElementById('sec-btn-admin');
                 const saSecBtn = document.getElementById('sec-btn-superadmin');
+                const autoSecBtn = document.getElementById('sec-btn-automation');
                 const mobAdm = document.getElementById('bm-mob-drawer-admin');
                 const mobSa = document.getElementById('bm-mob-drawer-superadmin');
+                const mobAuto = document.getElementById('bm-mob-drawer-automation');
                 if (mobAdm && admSecBtn) mobAdm.classList.toggle('d-none', admSecBtn.classList.contains('d-none'));
                 if (mobSa && saSecBtn) mobSa.classList.toggle('d-none', saSecBtn.classList.contains('d-none'));
+                if (mobAuto && autoSecBtn) mobAuto.classList.toggle('d-none', autoSecBtn.classList.contains('d-none'));
             }
             const mobileToggleBtn = document.getElementById('bm-mobile-sidebar-toggle');
             if (mobileToggleBtn) {
@@ -8853,6 +9071,92 @@
                 showPage('page_superadmin_console');
             }
         }
+
+        window.bmSyncUserAvatar = function (user) {
+            const ids = ['bm-user-avatar', 'bm-menu-avatar', 'bm-profile-avatar-preview'];
+            if (!user) {
+                window._bmCurrentAvatarKey = null;
+                ids.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = 'U';
+                });
+                return;
+            }
+            const emailKey = 'bm_avatar_' + String(user.email || 'user').toLowerCase();
+            window._bmCurrentAvatarKey = emailKey;
+            let savedSrc = '';
+            try { savedSrc = localStorage.getItem(emailKey) || ''; } catch (_) {}
+            const photoUrl = savedSrc || user.avatar_url || user.picture || user.photo_url || '';
+            const rawName = String(user.full_name || user.name || user.email || 'User').trim();
+            const parts = rawName.split(/\s+/).filter(Boolean);
+            const initials = parts.length >= 2
+                ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+                : rawName.slice(0, 2).toUpperCase();
+
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.innerHTML = '';
+                if (photoUrl) {
+                    const img = document.createElement('img');
+                    img.src = photoUrl;
+                    img.alt = rawName;
+                    img.onerror = () => { el.textContent = initials; };
+                    el.appendChild(img);
+                } else {
+                    el.textContent = initials;
+                }
+            });
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const fileInp = document.getElementById('prof-avatar-input');
+            const rmBtn = document.getElementById('prof-avatar-remove-btn');
+            if (fileInp) {
+                fileInp.addEventListener('change', (e) => {
+                    const file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const size = 128;
+                            const canvas = document.createElement('canvas');
+                            canvas.width = size;
+                            canvas.height = size;
+                            const ctx = canvas.getContext('2d');
+                            const minSide = Math.min(img.width, img.height);
+                            const sx = (img.width - minSide) / 2;
+                            const sy = (img.height - minSide) / 2;
+                            ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+                            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                            if (window._bmCurrentAvatarKey) {
+                                try { localStorage.setItem(window._bmCurrentAvatarKey, dataUrl); } catch (_) {}
+                            }
+                            if (window.AuthPortal && window.AuthPortal.getState) {
+                                const st = window.AuthPortal.getState();
+                                window.bmSyncUserAvatar(st && st.user ? st.user : { full_name: document.getElementById('bm-menu-full-name')?.textContent || 'User' });
+                            } else {
+                                window.bmSyncUserAvatar({ full_name: document.getElementById('bm-menu-full-name')?.textContent || 'User' });
+                            }
+                        };
+                        img.src = reader.result;
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
+            if (rmBtn) {
+                rmBtn.addEventListener('click', () => {
+                    if (window._bmCurrentAvatarKey) {
+                        try { localStorage.removeItem(window._bmCurrentAvatarKey); } catch (_) {}
+                    }
+                    if (fileInp) fileInp.value = '';
+                    const uName = document.getElementById('bm-menu-full-name')?.textContent || 'User';
+                    const uEmail = document.getElementById('bm-menu-email')?.textContent || '';
+                    window.bmSyncUserAvatar({ full_name: uName, email: uEmail });
+                });
+            }
+        });
 
         function toggleMobileSidebar(forceOpen) {
             const sidebarEl = document.getElementById('bm-sidebar');
