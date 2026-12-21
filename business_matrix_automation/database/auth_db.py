@@ -448,14 +448,16 @@ class AuthRepository:
                             "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS logout_at timestamp without time zone",
                         ):
                             cur.execute(ddl)
-                        try:
+                    try:
+                        with self.repo._tx() as (cur, _ph):
                             cur.execute(
                                 """CREATE UNIQUE INDEX IF NOT EXISTS uq_user_sessions_one_active_per_user
                                 ON public.user_sessions (user_id)
                                 WHERE revoked_at IS NULL AND session_status = 'Active'"""
                             )
-                        except Exception as idx_exc:
-                            logger.warning("Could not create partial unique index on user_sessions (%s)", idx_exc)
+                    except Exception as idx_exc:
+                        logger.warning("Could not create partial unique index on user_sessions (%s)", idx_exc)
+                    self._session_schema_checked = True
                 elif self.repo.is_sqlite:
                     with self.repo._tx() as (cur, _ph):
                         cur.execute("PRAGMA table_info(user_sessions)")
@@ -470,18 +472,20 @@ class AuthRepository:
                             cur.execute("ALTER TABLE user_sessions ADD COLUMN session_status TEXT NOT NULL DEFAULT 'Active'")
                         if "logout_at" not in sess_cols:
                             cur.execute("ALTER TABLE user_sessions ADD COLUMN logout_at TEXT")
-                        try:
+                    try:
+                        with self.repo._tx() as (cur, _ph):
                             cur.execute(
                                 """CREATE UNIQUE INDEX IF NOT EXISTS uq_user_sessions_one_active_per_user
                                 ON user_sessions (user_id)
                                 WHERE revoked_at IS NULL AND session_status = 'Active'"""
                             )
-                        except Exception:
-                            pass
+                    except Exception:
+                        pass
+                    self._session_schema_checked = True
+                else:
+                    self._session_schema_checked = True
             except Exception as exc:
                 logger.warning("Session schema check skipped (%s)", exc)
-            finally:
-                self._session_schema_checked = True
 
     def init_auth_schema(self) -> None:
         """Create auth/RBAC tables and seed roles & permissions idempotently without deleting existing data."""
@@ -1221,7 +1225,18 @@ class AuthRepository:
         with self._get_user_session_lock(user_id):
             try:
                 with self.repo._tx() as (cur, ph):
-                    if self.repo.is_postgres or not self.repo.is_sqlite:
+                    if self.repo.is_postgres:
+                        try:
+                            cur.execute(f"SELECT pg_advisory_xact_lock({ph})", (int(user_id),))
+                            cur.fetchone()
+                        except Exception:
+                            pass
+                        try:
+                            cur.execute(f"SELECT id FROM users WHERE id = {ph} FOR UPDATE", (int(user_id),))
+                            cur.fetchone()
+                        except Exception:
+                            pass
+                    elif not self.repo.is_sqlite:
                         try:
                             cur.execute(f"SELECT id FROM users WHERE id = {ph} FOR UPDATE", (int(user_id),))
                             cur.fetchone()

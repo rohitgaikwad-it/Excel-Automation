@@ -77,7 +77,7 @@ def test_single_device_desktop_mobile_logout_and_metadata(tmp_path: Path):
     assert active_sess["os_info"] == "Windows"
     assert active_sess["session_status"] == "Active"
 
-    # TEST 2: Same account mobile login is blocked
+    # TEST 2: Same account mobile, another browser (Firefox), and incognito (fresh Desktop client) are all blocked
     r2 = mobile.post("/api/auth/login", json={"email": "user1@gmail.com", "password": "StrongPass@123"}, headers={"User-Agent": MOBILE_UA})
     assert r2.status_code == 409
     body2 = r2.json()
@@ -85,13 +85,24 @@ def test_single_device_desktop_mobile_logout_and_metadata(tmp_path: Path):
     assert body2["account_already_active"] is True
     assert "already logged in on another device" in body2["error"]
 
+    another_browser = TestClient(app)
+    r_ff = another_browser.post("/api/auth/login", json={"email": "user1@gmail.com", "password": "StrongPass@123"}, headers={"User-Agent": FIREFOX_UA})
+    assert r_ff.status_code == 409
+    assert r_ff.json()["code"] == "account_already_active"
+
+    incognito = TestClient(app)
+    r_inc = incognito.post("/api/auth/login", json={"email": "user1@gmail.com", "password": "StrongPass@123"}, headers={"User-Agent": DESKTOP_UA})
+    assert r_inc.status_code == 409
+    assert r_inc.json()["code"] == "account_already_active"
+
     # Existing desktop session remains active
     me_desktop = desktop.get("/api/auth/me")
     assert me_desktop.status_code == 200
 
-    # TEST 3: Desktop logout -> Mobile login succeeds
+    # TEST 3: Desktop logout -> Old desktop token rejected on protected API & Mobile login succeeds
     lo = desktop.post("/api/auth/logout")
     assert lo.status_code == 200
+    assert desktop.get("/api/auth/me").status_code == 401
     assert auth_repo.get_active_session_for_user(int(user["id"])) is None
 
     r3 = mobile.post("/api/auth/login", json={"email": "user1@gmail.com", "password": "StrongPass@123"}, headers={"User-Agent": MOBILE_UA})

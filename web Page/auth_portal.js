@@ -3403,7 +3403,7 @@
         const modalEl = document.getElementById('bmAccountAlreadyActiveModal');
         const msgEl = document.getElementById('bm-active-modal-msg');
         if (msgEl) {
-            msgEl.textContent = 'Your account is currently active on another device. Please log out from your existing device before logging in here.';
+            msgEl.textContent = 'This email account is already active on another device. Please log out from your existing device before logging in again.';
         }
         if (modalEl && window.bootstrap && window.bootstrap.Modal) {
             window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
