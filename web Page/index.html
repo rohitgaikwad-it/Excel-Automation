@@ -1583,6 +1583,17 @@
             initial-value: 0deg;
             inherits: false;
         }
+        .bm-auth-card .text-muted,
+        .bm-auth-card .bm-auth-link-btn.text-muted,
+        #btn-auth-back-home,
+        #btn-auth-forgot-entry {
+            color: #334155 !important;
+            font-weight: 600;
+        }
+        #btn-auth-back-home:hover,
+        #btn-auth-forgot-entry:hover {
+            color: #1d4ed8 !important;
+        }
         .bm-auth-card::before {
             content: "";
             position: absolute;
@@ -4057,16 +4068,8 @@
                 cursor: pointer;
             }
         }
-        @media (min-width: 768px) {
-            #bm-sidebar.d-md-block {
-                display: flex !important;
-                flex-direction: column;
-            }
-            #bm-sidebar-user-slot {
-                margin-top: auto;
-                padding-top: 12px;
-                border-top: 1px solid var(--border-color);
-            }
+        #bm-user-role-badge.bg-light {
+            color: #0f172a !important;
         }
         @media (min-width: 992px) {
             .bm-header-top {
@@ -4074,6 +4077,7 @@
             }
             #bm-navbar-user-slot {
                 flex-shrink: 0;
+                margin-left: auto;
             }
         }
         #sec-btn-superadmin {
@@ -5062,7 +5066,6 @@
                 <button class="section-pill-btn d-none" id="sec-btn-superadmin" onclick="switchSection('superadmin')">
                     <i class="fa-solid fa-crown"></i> Super Admin
                 </button>
-                <div id="bm-sidebar-user-slot" class="d-none d-md-block"></div>
             </nav>
 
             <!-- RIGHT: ACCOUNT MENU (WITH THEME OPTION) -->
@@ -5286,7 +5289,6 @@
                     </div>
                 </div>
 
-                <div id="bm-sidebar-user-slot" class="d-none d-md-block"></div>
             </nav>
 
             <!-- MAIN CONTENT AREA -->
@@ -8235,7 +8237,7 @@
                         </div>
                     </div>
                     <div class="row g-4">
-                        <div class="col-lg-6">
+                        <div class="col-12">
                             <div class="dash-card h-100">
                                 <h6 class="fw-bold text-primary mb-3"><i class="fa-solid fa-id-card me-2"></i>Personal Details</h6>
                                 <div class="d-flex align-items-center gap-3 mb-3 p-2 rounded-3 border" style="background: var(--bg-subtle-box);">
@@ -8260,18 +8262,6 @@
                                     <div class="mb-3"><label class="form-label small fw-bold">Bio / Focus Area</label><textarea class="form-control form-control-sm" id="prof-bio" rows="2"></textarea></div>
                                     <button type="submit" class="btn btn-sm btn-primary fw-semibold">Save Profile</button>
                                     <span id="prof-save-msg" class="small ms-2"></span>
-                                </form>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold text-primary mb-3"><i class="fa-solid fa-key me-2"></i>Change Password</h6>
-                                <form id="profile-password-form">
-                                    <div class="mb-2"><label class="form-label small fw-bold">Current Password</label><input type="password" class="form-control form-control-sm" id="prof-cur-pw" required></div>
-                                    <div class="mb-2"><label class="form-label small fw-bold">New Password</label><input type="password" class="form-control form-control-sm" id="prof-new-pw" required></div>
-                                    <div class="mb-3"><label class="form-label small fw-bold">Confirm New Password</label><input type="password" class="form-control form-control-sm" id="prof-conf-pw" required></div>
-                                    <button type="submit" class="btn btn-sm btn-outline-primary fw-semibold">Update Password</button>
-                                    <span id="prof-pw-msg" class="small ms-2"></span>
                                 </form>
                             </div>
                         </div>
@@ -9082,9 +9072,6 @@
             if (typeof syncMobileBottomNav === 'function') {
                 syncMobileBottomNav(sec);
             }
-            if (typeof syncUserDropdownPlacement === 'function') {
-                syncUserDropdownPlacement(sec);
-            }
             if (mainEl) {
                 mainEl.className = isHome
                     ? 'col-12 px-md-4 py-4'
@@ -9146,37 +9133,6 @@
                 showPage('page_superadmin_console');
             }
         }
-
-        function syncUserDropdownPlacement(sec) {
-            const dd = document.getElementById('bm-user-dropdown');
-            const navSlot = document.getElementById('bm-navbar-user-slot');
-            const sideSlot = document.getElementById('bm-sidebar-user-slot');
-            const btn = document.getElementById('bm-user-menu-btn');
-            const menu = dd ? dd.querySelector('.dropdown-menu') : null;
-            if (!dd || !navSlot || !sideSlot) return;
-
-            const activeSec = sec || currentSection || 'home';
-            const inSidebar = window.innerWidth >= 768 && activeSec !== 'home';
-            if (inSidebar) {
-                if (dd.parentElement !== sideSlot) sideSlot.appendChild(dd);
-                dd.classList.add('dropup', 'w-100');
-                if (btn) btn.classList.add('w-100', 'justify-content-between');
-                if (menu) {
-                    menu.classList.remove('dropdown-menu-end');
-                    menu.classList.add('dropdown-menu-start');
-                }
-            } else {
-                if (dd.parentElement !== navSlot) navSlot.appendChild(dd);
-                dd.classList.remove('dropup', 'w-100');
-                if (btn) btn.classList.remove('w-100', 'justify-content-between');
-                if (menu) {
-                    menu.classList.remove('dropdown-menu-start');
-                    menu.classList.add('dropdown-menu-end');
-                }
-            }
-        }
-        window.addEventListener('resize', () => syncUserDropdownPlacement());
-        document.addEventListener('DOMContentLoaded', () => syncUserDropdownPlacement());
 
         window.bmSyncUserAvatar = function (user) {
             const ids = ['bm-user-avatar', 'bm-menu-avatar', 'bm-profile-avatar-preview', 'bm-mob-sheet-avatar'];
