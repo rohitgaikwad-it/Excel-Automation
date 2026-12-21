@@ -4300,11 +4300,11 @@
 
         const totalPages = chunks.length;
         const specsStripHtml = `
-            <div class="row g-2 mb-3 p-2 rounded-2" style="background: rgba(241, 245, 249, 0.85); border: 1px solid #cbd5e1;">
-                <div class="col-3"><div class="small text-muted fw-bold">${escHtml(data.investmentLabel || 'Total Investment')}</div><div class="fw-bold text-primary small">${escHtml(data.investment || 'N/A')}</div></div>
-                <div class="col-3"><div class="small text-muted fw-bold">${escHtml(data.locationLabel || 'Location / Hub')}</div><div class="fw-bold small text-dark">${escHtml(data.location || 'India')}</div></div>
-                <div class="col-3"><div class="small text-muted fw-bold">AI Implementation</div><div class="fw-bold small text-dark">${data.ai ? 'Enabled' : 'None'}</div></div>
-                <div class="col-3"><div class="small text-muted fw-bold">Robots Used</div><div class="fw-bold small text-dark">${data.robots ? 'Utilized' : 'None'}</div></div>
+            <div class="row g-2 mb-3 p-2 rounded-2" style="background: rgba(241, 245, 249, 0.92); border: 1px solid #cbd5e1; color: #0f172a;">
+                <div class="col-6 col-md-3"><div class="small text-muted fw-bold">${escHtml(data.investmentLabel || 'Total Investment')}</div><div class="fw-bold text-primary small">${escHtml(data.investment || 'N/A')}</div></div>
+                <div class="col-6 col-md-3"><div class="small text-muted fw-bold">${escHtml(data.locationLabel || 'Location / Hub')}</div><div class="fw-bold small text-dark">${escHtml(data.location || 'India')}</div></div>
+                <div class="col-6 col-md-3"><div class="small text-muted fw-bold">AI Implementation</div><div class="fw-bold small text-dark">${data.ai ? 'Enabled' : 'None'}</div></div>
+                <div class="col-6 col-md-3"><div class="small text-muted fw-bold">Robots Used</div><div class="fw-bold small text-dark">${data.robots ? 'Utilized' : 'None'}</div></div>
             </div>
         `;
 
@@ -4312,8 +4312,8 @@
             const pageNo = idx + 1;
             const headerHtml = pageNo === 1
                 ? `
-                    <div class="d-flex justify-content-between align-items-start pb-2 mb-3 border-bottom border-secondary-subtle">
-                        <div>
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-2 mb-3 border-bottom border-secondary-subtle">
+                        <div style="min-width: 0; flex: 1 1 220px;">
                             <div class="d-flex align-items-center gap-1 flex-wrap mb-1">
                                 <span class="badge bg-primary">${escHtml(data.category || '')}</span>
                                 <span class="badge bg-secondary">${escHtml(data.scale || '')}</span>
@@ -4321,7 +4321,7 @@
                             </div>
                             <h5 class="fw-bold m-0 text-dark">${escHtml(data.title || 'Business Blueprint')}</h5>
                         </div>
-                        <div class="text-end">
+                        <div class="text-md-end">
                             <div class="small fw-bold text-primary">KNOWLETIVE • DPR BLUEPRINT</div>
                             <div class="small text-muted">Page ${pageNo} of ${totalPages}</div>
                             <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 mt-1 bm-dpr-no-print" onclick="window.LiveMatrix.printSingleDprPage(${pageNo})"><i class="fa-solid fa-print me-1"></i>Print Page ${pageNo}</button>
@@ -4420,15 +4420,109 @@
         document.body.classList.remove('bm-printing-dpr');
     }
 
+    function isMobilePrintEnv() {
+        if (typeof window === 'undefined') return false;
+        const narrow = window.matchMedia && window.matchMedia('(max-width: 767.98px)').matches;
+        const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+        return Boolean(narrow || mobileUa);
+    }
+
+    function downloadMobilePrintDocument(sourceNode, filenamePrefix) {
+        if (!sourceNode) return false;
+        try {
+            const clone = sourceNode.cloneNode(true);
+            clone.querySelectorAll('.bm-no-print, .bm-dpr-no-print, script').forEach(el => el.remove());
+
+            const origCanvases = Array.from(sourceNode.querySelectorAll('canvas'));
+            const cloneCanvases = Array.from(clone.querySelectorAll('canvas'));
+            cloneCanvases.forEach((cEl, idx) => {
+                const orig = origCanvases[idx];
+                if (!orig) return;
+                try {
+                    const dataUrl = orig.toDataURL('image/png');
+                    const img = document.createElement('img');
+                    img.src = dataUrl;
+                    img.alt = 'Chart';
+                    img.style.maxWidth = '100%';
+                    img.style.height = 'auto';
+                    img.style.display = 'block';
+                    cEl.replaceWith(img);
+                } catch (_) {}
+            });
+
+            const origin = (window.location && window.location.origin && window.location.origin !== 'null')
+                ? window.location.origin
+                : '';
+            if (origin) {
+                clone.querySelectorAll('img[src^="/"]').forEach(img => {
+                    img.setAttribute('src', origin + img.getAttribute('src'));
+                });
+            }
+
+            const headParts = [];
+            document.querySelectorAll('link[rel="stylesheet"], style').forEach(node => {
+                headParts.push(node.outerHTML);
+            });
+
+            const titleText = String(filenamePrefix || 'Business_Matrix_Report').replace(/[^a-zA-Z0-9_-]+/g, '_');
+            const stamp = new Date().toISOString().slice(0, 10);
+            const htmlDoc = `<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${titleText}</title>
+${headParts.join('\n')}
+<style>
+  body { background: #ffffff !important; color: #0f172a !important; padding: 16px !important; overflow-x: auto !important; }
+  .page-view { display: block !important; }
+  .bm-dpr-sheet { box-shadow: none !important; margin: 0 auto 20px !important; max-width: 100% !important; }
+  .bm-mobile-bottom-nav, .bm-mobile-more-sheet, .bm-mobile-more-backdrop, .bm-scroll-top-btn, .bm-no-print, .bm-dpr-no-print { display: none !important; }
+</style>
+</head>
+<body>
+${clone.outerHTML}
+</body>
+</html>`;
+
+            const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${titleText}_${stamp}.html`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            return true;
+        } catch (err) {
+            console.warn('Mobile print download failed, falling back to print():', err);
+            return false;
+        }
+    }
+
     function printSingleDprPage(pageNum) {
         const prevWrap = document.getElementById('dpr-print-preview-wrap');
         if (!prevWrap) {
+            if (isMobilePrintEnv()) {
+                const activeModal = document.getElementById('blueprintModal');
+                if (activeModal && downloadMobilePrintDocument(activeModal.querySelector('.modal-body') || activeModal, 'Business_Matrix_DPR')) {
+                    return;
+                }
+            }
             window.print();
             return;
         }
         state.dprPrintPage = Number(pageNum || state.dprPrintPage || 1);
         updateDprPrintPageVisibility();
         mountDprSheetsForPrint(true, state.dprPrintPage);
+        if (isMobilePrintEnv()) {
+            const mount = document.getElementById('bm-dpr-print-mount');
+            if (mount && downloadMobilePrintDocument(mount, `Business_Matrix_DPR_Page_${state.dprPrintPage}`)) {
+                clearDprPrintMount();
+                return;
+            }
+        }
         prevWrap.classList.add('bm-print-single-mode');
         document.body.classList.add('bm-printing-dpr');
         const cleanup = () => {
@@ -4450,6 +4544,13 @@
             prevWrap.classList.remove('bm-print-single-mode');
         }
         mountDprSheetsForPrint(false);
+        if (isMobilePrintEnv()) {
+            const mount = document.getElementById('bm-dpr-print-mount');
+            if (mount && downloadMobilePrintDocument(mount, 'Business_Matrix_DPR_Blueprint')) {
+                clearDprPrintMount();
+                return;
+            }
+        }
         document.body.classList.add('bm-printing-dpr');
         const cleanup = () => {
             clearDprPrintMount();
@@ -4465,6 +4566,15 @@
             return printAllDprPages();
         }
         clearDprPrintMount();
+        if (isMobilePrintEnv()) {
+            const activePage = Array.from(document.querySelectorAll('#bm-main-content .page-view'))
+                .find(el => getComputedStyle(el).display !== 'none')
+                || document.getElementById('bm-main-content');
+            const pageName = (activePage && activePage.id) ? `Business_Matrix_${activePage.id}` : 'Business_Matrix_Report';
+            if (activePage && downloadMobilePrintDocument(activePage, pageName)) {
+                return;
+            }
+        }
         window.requestAnimationFrame(() => window.print());
     }
 
