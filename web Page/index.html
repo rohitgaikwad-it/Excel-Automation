@@ -4057,6 +4057,40 @@
                 cursor: pointer;
             }
         }
+        @media (min-width: 768px) {
+            #bm-sidebar.d-md-block {
+                display: flex !important;
+                flex-direction: column;
+            }
+            #bm-sidebar-user-slot {
+                margin-top: auto;
+                padding-top: 12px;
+                border-top: 1px solid var(--border-color);
+            }
+        }
+        @media (min-width: 992px) {
+            .bm-header-top {
+                flex-wrap: nowrap;
+            }
+            #bm-navbar-user-slot {
+                flex-shrink: 0;
+            }
+        }
+        #sec-btn-superadmin {
+            padding: 5px 11px;
+            font-size: 0.8rem;
+        }
+        #sec-btn-superadmin i,
+        #nav-superadmin-container i,
+        #bm-mob-btn-superadmin i,
+        #bm-mob-drawer-superadmin i {
+            font-size: 0.82rem;
+            width: 16px;
+        }
+        #bm-user-role-badge {
+            font-size: 0.65rem;
+            padding: 2px 6px;
+        }
         body.bm-scroll-locked {
             overflow: hidden !important;
             touch-action: none;
@@ -4214,6 +4248,10 @@
                 bottom: 78px;
                 width: 38px;
                 height: 38px;
+            }
+            /* Hide top-right user profile button on mobile; moved into Workspace & Tools sheet */
+            #bm-navbar-user-slot {
+                display: none !important;
             }
             /* Hide desktop subnav pill row on mobile; replaced by bottom app bar + drawer */
             .bm-subnav-bar {
@@ -5024,12 +5062,15 @@
                 <button class="section-pill-btn d-none" id="sec-btn-superadmin" onclick="switchSection('superadmin')">
                     <i class="fa-solid fa-crown"></i> Super Admin
                 </button>
+                <div id="bm-sidebar-user-slot" class="d-none d-md-block"></div>
             </nav>
 
             <!-- RIGHT: ACCOUNT MENU (WITH THEME OPTION) -->
-            <div class="d-flex align-items-center gap-2">
-                <span id="live-sse-badge" class="d-none"></span>
-                <span id="section-status-badge" class="d-none"></span>
+            <div class="d-flex align-items-center gap-2" id="bm-navbar-user-slot">
+                <div class="d-none" aria-hidden="true">
+                    <span id="live-sse-badge"></span>
+                    <span id="section-status-badge"></span>
+                </div>
 
                 <div class="dropdown" id="bm-user-dropdown">
                     <button class="btn btn-sm btn-primary dropdown-toggle d-flex align-items-center gap-2 fw-semibold" type="button" id="bm-user-menu-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="border-radius: 9999px; padding: 4px 12px 4px 6px;">
@@ -5245,6 +5286,7 @@
                     </div>
                 </div>
 
+                <div id="bm-sidebar-user-slot" class="d-none d-md-block"></div>
             </nav>
 
             <!-- MAIN CONTENT AREA -->
@@ -5266,7 +5308,7 @@
                         <!-- WELCOME BACK USER BANNER (DESKTOP & MOBILE) -->
                         <div class="bm-welcome-banner" id="bm-welcome-banner">
                             <div class="bm-welcome-copy">
-                                <div class="bm-welcome-eyebrow">Welcome Back,</div>
+                                <div class="bm-welcome-eyebrow">Welcome to Business Matrix,</div>
                                 <div class="bm-welcome-name" id="bm-welcome-user-name">Business Matrix Member!</div>
                                 <p class="bm-welcome-sub">Explore business opportunities across India &amp; Global Markets</p>
                             </div>
@@ -8413,7 +8455,7 @@
                 <div class="page-view" id="page_superadmin_console" style="display: none;">
                     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                         <div>
-                            <h3 class="fw-bold m-0">SUPER ADMIN PLATFORM CONTROL</h3>
+                            <h3 class="fw-bold m-0 d-flex align-items-center gap-2"><i class="fa-solid fa-crown text-warning" style="font-size: 0.95rem;"></i>SUPER ADMIN PLATFORM CONTROL</h3>
                             <p class="text-muted small m-0">Full governance over Admins, Users, Subscriptions, Security Audit Logs, and Settings.</p>
                         </div>
                         <div class="d-flex align-items-center gap-2">
@@ -8679,11 +8721,21 @@
     <div class="bm-mobile-more-backdrop bm-no-print" id="bm-mobile-more-backdrop" onclick="toggleMobileMoreSheet(false)"></div>
     <div class="bm-mobile-more-sheet bm-no-print" id="bm-mobile-more-sheet" aria-label="More navigation options">
         <div class="bm-mob-sheet-handle"></div>
-        <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
             <h6 class="fw-bold m-0"><i class="fa-solid fa-grid-2 text-primary me-2"></i>Workspace &amp; Tools</h6>
             <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="toggleMobileMoreSheet(false)" aria-label="Close">
                 <i class="fa-solid fa-xmark"></i>
             </button>
+        </div>
+        <div class="d-flex align-items-center gap-2 p-2 mb-3 rounded-3 border" style="background: var(--bg-subtle-box);">
+            <span class="bm-avatar-circle bm-avatar-lg" id="bm-mob-sheet-avatar">U</span>
+            <div style="min-width: 0; flex: 1;">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold small text-truncate" id="bm-mob-sheet-name">Signed In User</span>
+                    <span class="badge bg-primary text-white" id="bm-mob-sheet-role" style="font-size: 0.62rem;">USER</span>
+                </div>
+                <div class="text-muted text-truncate" style="font-size: 0.72rem;" id="bm-mob-sheet-email">user@example.com</div>
+            </div>
         </div>
         <div class="bm-mob-sheet-grid mb-3">
             <button type="button" class="bm-mob-sheet-btn" onclick="toggleMobileMoreSheet(false); switchSection('import_export')">
@@ -8809,6 +8861,9 @@
                             <p class="text-muted small" id="modal-finance" style="white-space: pre-line;">Loading...</p>
 
                             <h6 class="fw-bold text-primary mb-2 mt-4" id="modal-sec-title-4"><i class="fa-solid fa-building-columns me-2"></i>4. Bank Loan Facilities</h6>
+                            <p class="text-muted small" id="modal-finance" style="white-space: pre-line;">Loading...</p>
+
+                            <h6 class="fw-bold text-primary mb-2 mt-4" id="modal-sec-title-4"><i class="fa-solid fa-building-columns me-2"></i>4. Bank Loan Facilities</h6>
                             <p class="text-muted small" id="modal-loans" style="white-space: pre-line;">Loading...</p>
                         </div>
                         <div class="col-md-6">
@@ -8871,6 +8926,26 @@
                     <button type="button" class="btn btn-outline-primary btn-sm" id="btn-dpr-print-preview" onclick="window.LiveMatrix && window.LiveMatrix.toggleDprPrintPreview()"><i class="fa-solid fa-eye me-1"></i>Show Print Pages</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close Dossier</button>
                     <button type="button" class="btn btn-primary btn-sm" onclick="window.LiveMatrix ? window.LiveMatrix.printAllDprPages() : window.print()"><i class="fa-solid fa-print me-1"></i>Print DPR Blueprint</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Account Already Active Modal (Single-Device Login Restriction) -->
+    <div class="modal fade" id="bmAccountAlreadyActiveModal" tabindex="-1" aria-labelledby="bm-active-modal-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-primary shadow-lg">
+                <div class="modal-header bg-primary-subtle">
+                    <h5 class="modal-title fw-bold text-primary-emphasis" id="bm-active-modal-title">
+                        <i class="fa-solid fa-shield-halved me-2"></i>Account Already Active
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body py-3">
+                    <p class="mb-0" id="bm-active-modal-msg">Your Business Matrix account is currently active on another device. Please log out from your existing device before accessing your account here.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary fw-semibold px-4" data-bs-dismiss="modal">OK</button>
                 </div>
             </div>
         </div>
@@ -9010,6 +9085,9 @@
             if (typeof syncMobileBottomNav === 'function') {
                 syncMobileBottomNav(sec);
             }
+            if (typeof syncUserDropdownPlacement === 'function') {
+                syncUserDropdownPlacement(sec);
+            }
             if (mainEl) {
                 mainEl.className = isHome
                     ? 'col-12 px-md-4 py-4'
@@ -9072,8 +9150,39 @@
             }
         }
 
+        function syncUserDropdownPlacement(sec) {
+            const dd = document.getElementById('bm-user-dropdown');
+            const navSlot = document.getElementById('bm-navbar-user-slot');
+            const sideSlot = document.getElementById('bm-sidebar-user-slot');
+            const btn = document.getElementById('bm-user-menu-btn');
+            const menu = dd ? dd.querySelector('.dropdown-menu') : null;
+            if (!dd || !navSlot || !sideSlot) return;
+
+            const activeSec = sec || currentSection || 'home';
+            const inSidebar = window.innerWidth >= 768 && activeSec !== 'home';
+            if (inSidebar) {
+                if (dd.parentElement !== sideSlot) sideSlot.appendChild(dd);
+                dd.classList.add('dropup', 'w-100');
+                if (btn) btn.classList.add('w-100', 'justify-content-between');
+                if (menu) {
+                    menu.classList.remove('dropdown-menu-end');
+                    menu.classList.add('dropdown-menu-start');
+                }
+            } else {
+                if (dd.parentElement !== navSlot) navSlot.appendChild(dd);
+                dd.classList.remove('dropup', 'w-100');
+                if (btn) btn.classList.remove('w-100', 'justify-content-between');
+                if (menu) {
+                    menu.classList.remove('dropdown-menu-start');
+                    menu.classList.add('dropdown-menu-end');
+                }
+            }
+        }
+        window.addEventListener('resize', () => syncUserDropdownPlacement());
+        document.addEventListener('DOMContentLoaded', () => syncUserDropdownPlacement());
+
         window.bmSyncUserAvatar = function (user) {
-            const ids = ['bm-user-avatar', 'bm-menu-avatar', 'bm-profile-avatar-preview'];
+            const ids = ['bm-user-avatar', 'bm-menu-avatar', 'bm-profile-avatar-preview', 'bm-mob-sheet-avatar'];
             if (!user) {
                 window._bmCurrentAvatarKey = null;
                 ids.forEach(id => {

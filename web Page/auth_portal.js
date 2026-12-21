@@ -1307,6 +1307,9 @@
         setTxt('bm-user-role-badge', roleDisplay);
         setTxt('bm-menu-full-name', u.full_name || 'Business Matrix Member');
         setTxt('bm-menu-email', u.email);
+        setTxt('bm-mob-sheet-name', u.full_name || displayName);
+        setTxt('bm-mob-sheet-email', u.email);
+        setTxt('bm-mob-sheet-role', roleDisplay);
         setTxt('bm-welcome-user-name', `${displayName}!`);
         if (typeof window.bmSyncUserAvatar === 'function') {
             window.bmSyncUserAvatar(u);
@@ -2451,10 +2454,10 @@
                 const kpiRow = document.getElementById('sa-kpi-row');
                 if (kpiRow) {
                     kpiRow.innerHTML = `
-                        <div class="col-md-3"><div class="dash-card"><div class="kpi-title">Total Accounts</div><div class="fs-4 fw-bold text-primary">${a.total_users || 0}</div><div class="kpi-sub">SA: ${a.users_by_role?.super_admin || 0} • Admins: ${a.users_by_role?.admin || 0} • Users: ${a.users_by_role?.user || 0}</div></div></div>
-                        <div class="col-md-3"><div class="dash-card"><div class="kpi-title">Verified &amp; Active</div><div class="fs-4 fw-bold text-success">${a.verified_users || 0} / ${a.active_users || 0}</div></div></div>
-                        <div class="col-md-3"><div class="dash-card"><div class="kpi-title">Active Sessions</div><div class="fs-4 fw-bold text-info">${a.active_sessions || 0}</div></div></div>
-                        <div class="col-md-3"><div class="dash-card"><div class="kpi-title">Security Alerts</div><div class="fs-4 fw-bold text-danger">${a.security_alert_events || 0}</div><div class="kpi-sub">Failed / Blocked events</div></div></div>
+                        <div class="col-6 col-md-3"><div class="dash-card"><div class="kpi-title">Total Accounts</div><div class="fs-4 fw-bold text-primary">${a.total_users || 0}</div><div class="kpi-sub">SA: ${a.users_by_role?.super_admin || 0} • Admins: ${a.users_by_role?.admin || 0} • Users: ${a.users_by_role?.user || 0}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="dash-card"><div class="kpi-title">Verified &amp; Active</div><div class="fs-4 fw-bold text-success">${a.verified_users || 0} / ${a.active_users || 0}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="dash-card"><div class="kpi-title">Active Sessions</div><div class="fs-4 fw-bold text-info">${a.active_sessions || 0}</div></div></div>
+                        <div class="col-6 col-md-3"><div class="dash-card"><div class="kpi-title">Security Alerts</div><div class="fs-4 fw-bold text-danger">${a.security_alert_events || 0}</div><div class="kpi-sub">Failed / Blocked events</div></div></div>
                     `;
                 }
             }
@@ -2606,6 +2609,10 @@
                     setAuthStep('register');
                 }
             } catch (err) {
+                if (err.data?.code === 'account_already_active' || err.data?.account_already_active || err.status === 409) {
+                    showAccountAlreadyActiveModal(err.message);
+                    return;
+                }
                 showAuthAlert(err.message);
             } finally {
                 setButtonLoading(btn, false);
@@ -2692,6 +2699,10 @@
                     showAuthAlert(err.message, 'warning');
                     return;
                 }
+                if (err.data?.code === 'account_already_active' || err.data?.account_already_active || err.status === 409) {
+                    showAccountAlreadyActiveModal(err.message);
+                    return;
+                }
                 showAuthAlert(err.message);
             } finally {
                 setButtonLoading(btn, false);
@@ -2758,6 +2769,10 @@
                 showAuthAlert(res.message || 'Verification OTP sent successfully.', 'success');
             } catch (err) {
                 resetCaptcha('auth-register-captcha-box');
+                if (err.data?.code === 'account_already_active' || err.data?.account_already_active || err.status === 409) {
+                    showAccountAlreadyActiveModal(err.message);
+                    return;
+                }
                 showAuthAlert(err.message);
             } finally {
                 setButtonLoading(btn, false);
@@ -2791,6 +2806,10 @@
                 });
                 await enterAuthenticatedApp(res.user, true);
             } catch (err) {
+                if (err.data?.code === 'account_already_active' || err.data?.account_already_active || err.status === 409) {
+                    showAccountAlreadyActiveModal(err.message);
+                    return;
+                }
                 if (err.data?.code === 'otp_expired') {
                     state.otpExpired = true;
                 }
@@ -2927,6 +2946,10 @@
                 document.getElementById('auth-email-input').value = state.currentEmail;
                 showAuthAlert(res.message || 'Password updated. Please sign in.', 'success');
             } catch (err) {
+                if (err.data?.code === 'account_already_active' || err.data?.account_already_active || err.status === 409) {
+                    showAccountAlreadyActiveModal(err.message);
+                    return;
+                }
                 showAuthAlert(err.message);
             } finally {
                 setButtonLoading(btn, false);
@@ -3356,17 +3379,37 @@
 
         const urlParams = new URLSearchParams(window.location.search || '');
         const googleErr = urlParams.get('google_error');
+        const googleErrCode = urlParams.get('error_code');
         if (googleErr) {
             if (window.history && window.history.replaceState) {
                 urlParams.delete('google_error');
+                urlParams.delete('error_code');
                 const cleanSearch = urlParams.toString();
                 const cleanUrl = window.location.pathname + (cleanSearch ? `?${cleanSearch}` : '') + (window.location.hash || '');
                 window.history.replaceState({}, '', cleanUrl);
             }
-            openLoginGate('email', googleErr, 'warning');
+            if (googleErrCode === 'account_already_active') {
+                openLoginGate('email', '', 'warning');
+                showAccountAlreadyActiveModal(googleErr);
+            } else {
+                openLoginGate('email', googleErr, 'warning');
+            }
             return;
         }
         enterGuestHomeLanding();
+    }
+
+    function showAccountAlreadyActiveModal(detailMessage) {
+        const modalEl = document.getElementById('bmAccountAlreadyActiveModal');
+        const msgEl = document.getElementById('bm-active-modal-msg');
+        if (msgEl) {
+            msgEl.textContent = 'Your Business Matrix account is currently active on another device. Please log out from your existing device before accessing your account here.';
+        }
+        if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+            window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            return;
+        }
+        showAuthAlert(detailMessage || 'Your account is already logged in on another device. Please log out from your existing device before logging in here.', 'warning');
     }
 
     document.addEventListener('DOMContentLoaded', initAuthPortal);

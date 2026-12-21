@@ -982,7 +982,8 @@ def create_auth_routes(
             return resp
         except Exception as exc:
             msg = exc.message if isinstance(exc, AuthError) else "Google authentication failed. Please try again."
-            resp = RedirectResponse(url=f"/?google_error={quote(msg)}", status_code=302)
+            err_code = exc.code if isinstance(exc, AuthError) else "google_auth_failed"
+            resp = RedirectResponse(url=f"/?google_error={quote(msg)}&error_code={quote(err_code)}", status_code=302)
             resp.delete_cookie("bm_google_oauth_state", path="/")
             return resp
 

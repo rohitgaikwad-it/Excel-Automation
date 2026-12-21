@@ -1687,8 +1687,13 @@ CREATE TABLE IF NOT EXISTS public.user_sessions (
     session_token_hash character(64) NOT NULL,
     ip_address character varying(64),
     user_agent character varying(512),
+    device_type character varying(32) DEFAULT 'Desktop'::character varying NOT NULL,
+    browser_info character varying(128) DEFAULT 'Unknown'::character varying NOT NULL,
+    os_info character varying(128) DEFAULT 'Unknown'::character varying NOT NULL,
+    session_status character varying(24) DEFAULT 'Active'::character varying NOT NULL,
     expires_at timestamp without time zone NOT NULL,
     revoked_at timestamp without time zone,
+    logout_at timestamp without time zone,
     last_seen_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );

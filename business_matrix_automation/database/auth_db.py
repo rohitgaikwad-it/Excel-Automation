@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -179,8 +180,13 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     session_token_hash TEXT NOT NULL UNIQUE,
     ip_address TEXT,
     user_agent TEXT,
+    device_type TEXT NOT NULL DEFAULT 'Desktop',
+    browser_info TEXT NOT NULL DEFAULT 'Unknown',
+    os_info TEXT NOT NULL DEFAULT 'Unknown',
+    session_status TEXT NOT NULL DEFAULT 'Active',
     expires_at TEXT NOT NULL,
     revoked_at TEXT,
+    logout_at TEXT,
     last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -343,8 +349,71 @@ def _normalize_allowed_subcategories(raw: Any) -> List[Dict[str, str]]:
     return out
 
 
+def parse_device_metadata(user_agent: str) -> Tuple[str, str, str]:
+    """Derive (device_type, browser_info, os_info) strictly on the backend from User-Agent."""
+    ua = (user_agent or "").strip()
+    ua_l = ua.lower()
+
+    if not ua_l:
+        return "Desktop", "Unknown", "Unknown"
+
+    if any(k in ua_l for k in ("ipad", "tablet", "playbook", "silk")) or (
+        "android" in ua_l and "mobile" not in ua_l
+    ):
+        device_type = "Tablet"
+    elif any(k in ua_l for k in ("mobi", "iphone", "ipod", "android", "blackberry", "opera mini", "iemobile")):
+        device_type = "Mobile"
+    elif any(k in ua_l for k in ("macintosh", "windows nt", "x11", "linux")):
+        device_type = "Laptop" if "macintosh" in ua_l else "Desktop"
+    else:
+        device_type = "Desktop"
+
+    if "edg/" in ua_l or "edge/" in ua_l:
+        browser = "Edge"
+    elif "opr/" in ua_l or "opera" in ua_l:
+        browser = "Opera"
+    elif "chrome/" in ua_l or "crios/" in ua_l:
+        browser = "Chrome"
+    elif "firefox/" in ua_l or "fxios/" in ua_l:
+        browser = "Firefox"
+    elif "safari/" in ua_l:
+        browser = "Safari"
+    elif "python" in ua_l or "httpx" in ua_l or "curl" in ua_l or "testclient" in ua_l:
+        browser = "API Client"
+    else:
+        browser = "Other"
+
+    if "windows" in ua_l:
+        os_name = "Windows"
+    elif "iphone" in ua_l or "ipad" in ua_l or "ipod" in ua_l:
+        os_name = "iOS"
+    elif "android" in ua_l:
+        os_name = "Android"
+    elif "mac os x" in ua_l or "macintosh" in ua_l:
+        os_name = "macOS"
+    elif "linux" in ua_l:
+        os_name = "Linux"
+    else:
+        os_name = "Other"
+
+    return device_type[:32], browser[:128], os_name[:128]
+
+
 class AuthRepository:
     """Thread-safe repository managing users, roles, permissions, OTPs, sessions, and audit logs."""
+
+    _session_locks_guard = threading.Lock()
+    _session_locks: Dict[int, threading.Lock] = {}
+
+    @classmethod
+    def _get_user_session_lock(cls, user_id: int) -> threading.Lock:
+        uid = int(user_id)
+        with cls._session_locks_guard:
+            lock = cls._session_locks.get(uid)
+            if lock is None:
+                lock = threading.Lock()
+                cls._session_locks[uid] = lock
+            return lock
 
     def __init__(
         self,
@@ -379,11 +448,34 @@ class AuthRepository:
                     conn.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_categories_json TEXT")
                 if "allowed_subcategories_json" not in cols:
                     conn.execute("ALTER TABLE user_subscriptions ADD COLUMN allowed_subcategories_json TEXT")
+                sess_cols = {r[1] for r in conn.execute("PRAGMA table_info(user_sessions)").fetchall()}
+                if "device_type" not in sess_cols:
+                    conn.execute("ALTER TABLE user_sessions ADD COLUMN device_type TEXT NOT NULL DEFAULT 'Desktop'")
+                if "browser_info" not in sess_cols:
+                    conn.execute("ALTER TABLE user_sessions ADD COLUMN browser_info TEXT NOT NULL DEFAULT 'Unknown'")
+                if "os_info" not in sess_cols:
+                    conn.execute("ALTER TABLE user_sessions ADD COLUMN os_info TEXT NOT NULL DEFAULT 'Unknown'")
+                if "session_status" not in sess_cols:
+                    conn.execute("ALTER TABLE user_sessions ADD COLUMN session_status TEXT NOT NULL DEFAULT 'Active'")
+                if "logout_at" not in sess_cols:
+                    conn.execute("ALTER TABLE user_sessions ADD COLUMN logout_at TEXT")
                 conn.commit()
             finally:
                 conn.close()
         elif self.repo.is_postgres:
-            logger.info("PostgreSQL database configured; skipping MySQL auth DDL bootstrap.")
+            logger.info("PostgreSQL database configured; ensuring single-device session columns on user_sessions.")
+            with self.repo._tx() as (cur, _ph):
+                for ddl in (
+                    "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS device_type character varying(32) NOT NULL DEFAULT 'Desktop'",
+                    "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS browser_info character varying(128) NOT NULL DEFAULT 'Unknown'",
+                    "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS os_info character varying(128) NOT NULL DEFAULT 'Unknown'",
+                    "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS session_status character varying(24) NOT NULL DEFAULT 'Active'",
+                    "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS logout_at timestamp without time zone",
+                ):
+                    try:
+                        cur.execute(ddl)
+                    except Exception as exc:
+                        logger.warning("Skipping PostgreSQL user_sessions column migration (%s)", exc)
         else:
             settings = get_settings()
             if self.repo.auto_create_mysql_db and settings.auto_create_mysql_db:
@@ -1019,8 +1111,98 @@ class AuthRepository:
                 )
 
     # ------------------------------------------------------------------
-    # Sessions
+    # Sessions (Single Active Device per User)
     # ------------------------------------------------------------------
+    def _expire_stale_sessions_in_tx(self, cur: Any, ph: str, user_id: int, now_dt: datetime) -> None:
+        now_str = fmt_dt(now_dt)
+        cur.execute(
+            f"""SELECT id, expires_at FROM user_sessions
+            WHERE user_id = {ph} AND revoked_at IS NULL AND COALESCE(session_status, 'Active') = 'Active'""",
+            (int(user_id),),
+        )
+        expired_ids: List[int] = []
+        for row in cur.fetchall() or []:
+            d = dict(row)
+            exp_dt = parse_dt(d.get("expires_at"))
+            if exp_dt is None or exp_dt <= now_dt:
+                expired_ids.append(int(d["id"]))
+        for sid in expired_ids:
+            cur.execute(
+                f"""UPDATE user_sessions
+                SET session_status = 'Inactive', revoked_at = {ph}, logout_at = {ph}
+                WHERE id = {ph} AND revoked_at IS NULL""",
+                (now_str, now_str, sid),
+            )
+
+    def get_active_session_for_user(self, user_id: int) -> Optional[Dict[str, Any]]:
+        now = utc_now()
+        with self._get_user_session_lock(user_id):
+            with self.repo._tx() as (cur, ph):
+                self._expire_stale_sessions_in_tx(cur, ph, int(user_id), now)
+                cur.execute(
+                    f"""SELECT id, user_id, device_type, browser_info, os_info, session_status,
+                        ip_address, expires_at, last_seen_at, created_at
+                    FROM user_sessions
+                    WHERE user_id = {ph} AND revoked_at IS NULL AND COALESCE(session_status, 'Active') = 'Active'
+                    ORDER BY id DESC LIMIT 1""",
+                    (int(user_id),),
+                )
+                row = cur.fetchone()
+                return dict(row) if row is not None else None
+
+    def create_single_active_session(
+        self,
+        user_id: int,
+        session_token_hash: str,
+        ttl_hours: int = 24,
+        ip_address: str = "",
+        user_agent: str = "",
+    ) -> Tuple[Optional[int], Optional[Dict[str, Any]]]:
+        """Atomically create a session only if the user has no other active non-expired session."""
+        now = utc_now()
+        exp = now + timedelta(hours=ttl_hours)
+        device_type, browser_info, os_info = parse_device_metadata(user_agent)
+        with self._get_user_session_lock(user_id):
+            with self.repo._tx() as (cur, ph):
+                if self.repo.is_postgres or not self.repo.is_sqlite:
+                    try:
+                        cur.execute(f"SELECT id FROM users WHERE id = {ph} FOR UPDATE", (int(user_id),))
+                        cur.fetchone()
+                    except Exception:
+                        pass
+                self._expire_stale_sessions_in_tx(cur, ph, int(user_id), now)
+                cur.execute(
+                    f"""SELECT id, user_id, device_type, browser_info, os_info, session_status,
+                        ip_address, expires_at, last_seen_at, created_at
+                    FROM user_sessions
+                    WHERE user_id = {ph} AND revoked_at IS NULL AND COALESCE(session_status, 'Active') = 'Active'
+                    ORDER BY id DESC LIMIT 1""",
+                    (int(user_id),),
+                )
+                existing = cur.fetchone()
+                if existing is not None:
+                    return None, dict(existing)
+
+                cur.execute(
+                    f"""INSERT INTO user_sessions (
+                        user_id, session_token_hash, ip_address, user_agent,
+                        device_type, browser_info, os_info, session_status, expires_at, last_seen_at
+                    ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
+                    (
+                        int(user_id),
+                        session_token_hash,
+                        ip_address[:64],
+                        user_agent[:512],
+                        device_type,
+                        browser_info,
+                        os_info,
+                        "Active",
+                        fmt_dt(exp),
+                        fmt_dt(now),
+                    ),
+                )
+                return int(cur.lastrowid), None
+
     def create_session(
         self,
         user_id: int,
@@ -1031,16 +1213,22 @@ class AuthRepository:
     ) -> int:
         now = utc_now()
         exp = now + timedelta(hours=ttl_hours)
+        device_type, browser_info, os_info = parse_device_metadata(user_agent)
         with self.repo._tx() as (cur, ph):
             cur.execute(
                 f"""INSERT INTO user_sessions (
-                    user_id, session_token_hash, ip_address, user_agent, expires_at, last_seen_at
-                ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
+                    user_id, session_token_hash, ip_address, user_agent,
+                    device_type, browser_info, os_info, session_status, expires_at, last_seen_at
+                ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
                 (
                     int(user_id),
                     session_token_hash,
                     ip_address[:64],
                     user_agent[:512],
+                    device_type,
+                    browser_info,
+                    os_info,
+                    "Active",
                     fmt_dt(exp),
                     fmt_dt(now),
                 ),
@@ -1051,7 +1239,7 @@ class AuthRepository:
         now = utc_now()
         with self.repo._tx() as (cur, ph):
             cur.execute(
-                f"""SELECT s.id AS session_id, s.expires_at, s.revoked_at,
+                f"""SELECT s.id AS session_id, s.expires_at, s.revoked_at, s.session_status,
                     u.*, r.name AS role_name, r.display_name AS role_display_name
                 FROM user_sessions s
                 JOIN users u ON u.id = s.user_id
@@ -1063,10 +1251,17 @@ class AuthRepository:
             if row is None:
                 return None
             d = dict(row)
-            if d.get("revoked_at") is not None:
+            if d.get("revoked_at") is not None or str(d.get("session_status") or "Active") != "Active":
                 return None
             exp_dt = parse_dt(d.get("expires_at"))
             if exp_dt is None or exp_dt <= now:
+                now_str = fmt_dt(now)
+                cur.execute(
+                    f"""UPDATE user_sessions
+                    SET session_status = 'Inactive', revoked_at = {ph}, logout_at = {ph}
+                    WHERE id = {ph} AND revoked_at IS NULL""",
+                    (now_str, now_str, int(d["session_id"])),
+                )
                 return None
             if not bool(d.get("is_active")):
                 return None
@@ -1083,8 +1278,10 @@ class AuthRepository:
         now_str = fmt_dt(utc_now())
         with self.repo._tx() as (cur, ph):
             cur.execute(
-                f"UPDATE user_sessions SET revoked_at = {ph} WHERE session_token_hash = {ph} AND revoked_at IS NULL",
-                (now_str, session_token_hash),
+                f"""UPDATE user_sessions
+                SET revoked_at = {ph}, logout_at = {ph}, session_status = 'Inactive'
+                WHERE session_token_hash = {ph} AND revoked_at IS NULL""",
+                (now_str, now_str, session_token_hash),
             )
             return cur.rowcount > 0
 
@@ -1092,8 +1289,10 @@ class AuthRepository:
         now_str = fmt_dt(utc_now())
         with self.repo._tx() as (cur, ph):
             cur.execute(
-                f"UPDATE user_sessions SET revoked_at = {ph} WHERE user_id = {ph} AND revoked_at IS NULL",
-                (now_str, int(user_id)),
+                f"""UPDATE user_sessions
+                SET revoked_at = {ph}, logout_at = {ph}, session_status = 'Inactive'
+                WHERE user_id = {ph} AND revoked_at IS NULL""",
+                (now_str, now_str, int(user_id)),
             )
             return int(cur.rowcount)
 

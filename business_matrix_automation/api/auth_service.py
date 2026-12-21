@@ -832,16 +832,15 @@ class AuthService:
             )
         assert user is not None
         uid = int(user["id"])
-        self.auth_repo.reset_login_success(uid, ip_address=ip_address)
-        self.rate_limiter.clear_login_failures(ip_address, norm_email)
-        session_token, token_hash = create_session_token(cfg.auth_secret_key)
-        self.auth_repo.create_session(
+        session_token = self._issue_single_device_session(
             user_id=uid,
-            session_token_hash=token_hash,
-            ttl_hours=cfg.session_ttl_hours,
+            email=norm_email,
+            role_name=str(user.get("role") or "user"),
             ip_address=ip_address,
             user_agent=user_agent,
         )
+        self.auth_repo.reset_login_success(uid, ip_address=ip_address)
+        self.rate_limiter.clear_login_failures(ip_address, norm_email)
         full_user = self.auth_repo.get_user_by_id(uid, include_permissions=True)
         assert full_user is not None
         self.auth_repo.log_activity(
@@ -1370,17 +1369,15 @@ class AuthService:
         if purpose in {"register", "verify_email"}:
             self.auth_repo.set_user_email_verified(int(user_row["id"]))
 
-        self.auth_repo.reset_login_success(int(user_row["id"]), ip_address=ip_address)
-        self.rate_limiter.clear_login_failures(ip_address, norm_email)
-
-        raw_token, token_hash = create_session_token(self.settings.auth_secret_key)
-        self.auth_repo.create_session(
+        raw_token = self._issue_single_device_session(
             user_id=int(user_row["id"]),
-            session_token_hash=token_hash,
-            ttl_hours=self.settings.session_ttl_hours,
+            email=norm_email,
+            role_name=str(user_row.get("role_name") or "user"),
             ip_address=ip_address,
             user_agent=user_agent,
         )
+        self.auth_repo.reset_login_success(int(user_row["id"]), ip_address=ip_address)
+        self.rate_limiter.clear_login_failures(ip_address, norm_email)
         user = self.auth_repo.get_user_by_id(int(user_row["id"]), include_permissions=True)
         assert user is not None
         self.auth_repo.log_activity(
@@ -1505,17 +1502,15 @@ class AuthService:
                 extra={"requires_otp": True, "purpose": "register", **otp_info},
             )
 
-        self.auth_repo.reset_login_success(int(user_row["id"]), ip_address=ip_address)
-        self.rate_limiter.clear_login_failures(ip_address, norm_email)
-
-        raw_token, token_hash = create_session_token(cfg.auth_secret_key)
-        self.auth_repo.create_session(
+        raw_token = self._issue_single_device_session(
             user_id=int(user_row["id"]),
-            session_token_hash=token_hash,
-            ttl_hours=cfg.session_ttl_hours,
+            email=norm_email,
+            role_name=str(user_row.get("role_name") or "user"),
             ip_address=ip_address,
             user_agent=user_agent,
         )
+        self.auth_repo.reset_login_success(int(user_row["id"]), ip_address=ip_address)
+        self.rate_limiter.clear_login_failures(ip_address, norm_email)
         user = self.auth_repo.get_user_by_id(int(user_row["id"]), include_permissions=True)
         assert user is not None
         self.auth_repo.log_activity(
@@ -1568,6 +1563,43 @@ class AuthService:
             user_agent=user_agent,
         )
         return {"ok": True, "message": "Password reset successfully. You can now log in with your new password."}
+
+    def _issue_single_device_session(
+        self,
+        user_id: int,
+        email: str,
+        role_name: str,
+        ip_address: str = "",
+        user_agent: str = "",
+    ) -> str:
+        cfg = self.settings
+        raw_token, token_hash = create_session_token(cfg.auth_secret_key)
+        session_id, existing = self.auth_repo.create_single_active_session(
+            user_id=int(user_id),
+            session_token_hash=token_hash,
+            ttl_hours=cfg.session_ttl_hours,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+        if session_id is None:
+            existing_dev = (existing or {}).get("device_type") or "another device"
+            self.auth_repo.log_activity(
+                action="login_blocked_active_session",
+                status="BLOCKED",
+                user_id=int(user_id),
+                email=email,
+                role_name=role_name,
+                details=f"Blocked simultaneous login; active session exists on {existing_dev}",
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+            raise AuthError(
+                "Your account is already logged in on another device. Please log out from your existing device before logging in here.",
+                status_code=409,
+                code="account_already_active",
+                extra={"account_already_active": True},
+            )
+        return raw_token
 
     def authenticate_token(self, raw_token: str) -> Optional[Dict[str, Any]]:
         if not raw_token:
