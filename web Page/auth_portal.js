@@ -1289,9 +1289,9 @@
         if (sec === 'superadmin') return hasRole('super_admin');
         if (sec === 'automation') return hasPermission('excel:import') || hasPermission('excel:export');
         if (eff === 'indian') {
-            if (sec === 'out_of_india' || sec === 'compare') return false;
+            if (sec === 'out_of_india') return false;
         } else if (eff === 'international') {
-            if (sec === 'india' || sec === 'gdp' || sec === 'compare') return false;
+            if (sec === 'india' || sec === 'gdp') return false;
         }
         return true;
     }
@@ -1420,7 +1420,6 @@
         const homeBtn = document.getElementById('sec-btn-home');
         const indiaBtn = document.getElementById('sec-btn-india');
         const outBtn = document.getElementById('sec-btn-out');
-        const cmpBtn = document.getElementById('sec-btn-compare');
         const gdpBtn = document.getElementById('sec-btn-gdp');
         const ieBtn = document.getElementById('sec-btn-import-export');
         if (homeBtn) homeBtn.classList.toggle('d-none', isSuspended);
@@ -1428,7 +1427,6 @@
         if (gdpBtn) gdpBtn.classList.toggle('d-none', isSuspended || effScope === 'international');
         if (ieBtn) ieBtn.classList.toggle('d-none', isSuspended);
         if (outBtn) outBtn.classList.toggle('d-none', isSuspended || effScope === 'indian');
-        if (cmpBtn) cmpBtn.classList.toggle('d-none', isSuspended || effScope === 'indian' || effScope === 'international');
 
         const activeView = document.querySelector('.page-view:not([style*="display: none"])');
         if (activeView && typeof window.switchSection === 'function') {
@@ -1436,9 +1434,9 @@
             if (isSuspended && !aid.startsWith('page_user_')) {
                 window.switchSection('account');
                 if (typeof window.showPage === 'function') window.showPage('page_user_subscription');
-            } else if (effScope === 'indian' && (aid.startsWith('page_out') || aid.startsWith('page_compare'))) {
+            } else if (effScope === 'indian' && aid.startsWith('page_out')) {
                 window.switchSection('india');
-            } else if (effScope === 'international' && (/^page[1-6]$/.test(aid) || aid === 'page_india_subcategories' || aid === 'page_gdp' || aid.startsWith('page_compare'))) {
+            } else if (effScope === 'international' && (/^page[1-6]$/.test(aid) || aid === 'page_india_subcategories' || aid === 'page_gdp')) {
                 window.switchSection('out_of_india');
             }
         }

@@ -1319,18 +1319,6 @@
             background-color: var(--bg-subtle-box);
             border: 1px solid var(--border-color);
         }
-        .compare-mode-btn {
-            border-radius: 24px;
-            font-weight: 600;
-            font-size: 0.85rem;
-            padding: 7px 16px;
-        }
-        .compare-side-a {
-            border-top: 4px solid var(--primary-blue);
-        }
-        .compare-side-b {
-            border-top: 4px solid var(--secondary-teal);
-        }
 
         /* =========================================================
            BUSINESS MATRIX LOGIN & REGISTRATION GATE (INTERACTIVE & ANIMATED)
@@ -3900,6 +3888,22 @@
             }
         }
         @media (max-width: 767.98px) {
+            *, *::before, *::after {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+            #bm-app-sticker-stage,
+            #bm-app-bg-canvas,
+            .bm-app-orb {
+                display: none !important;
+            }
+            .bm-animated-frame,
+            .bm-animated-frame::before,
+            .bm-animated-frame::after,
+            .bm-card-stagger {
+                animation: none !important;
+                transition: none !important;
+            }
             .top-navbar {
                 padding: 8px 12px;
             }
@@ -4505,9 +4509,6 @@
                 <button class="section-pill-btn" id="sec-btn-out" title="Outside India Business Ideas" onclick="switchSection('out_of_india')">
                     <i class="fa-solid fa-earth-americas"></i> Global Ideas
                 </button>
-                <button class="section-pill-btn" id="sec-btn-compare" onclick="switchSection('compare')">
-                    <i class="fa-solid fa-code-compare"></i> Compare
-                </button>
                 <button class="section-pill-btn" id="sec-btn-gdp" onclick="switchSection('gdp')">
                     <i class="fa-solid fa-landmark"></i> GDP Sectors
                 </button>
@@ -4686,15 +4687,6 @@
                     </div>
                 </div>
 
-                <!-- CATEGORY & SUBCATEGORY COMPARISON NAVIGATION -->
-                <div id="nav-compare-container" style="display: none;">
-                    <div class="kpi-title mb-2 px-2 text-warning fw-bold"><i class="fa-solid fa-code-compare me-1"></i> COMPARISON MATRIX</div>
-                    <div class="nav flex-column nav-pills" id="dashboard-nav-compare">
-                        <a class="nav-link active" data-page="page_compare_categories"><i class="fa-solid fa-layer-group"></i>1. Two Categories Compare</a>
-                        <a class="nav-link" data-page="page_compare_subcategories"><i class="fa-solid fa-sitemap"></i>2. Two Subcategories Compare</a>
-                    </div>
-                </div>
-                
                 <!-- GDP SECTORS NAVIGATION (4TH PILLAR) -->
                 <div id="nav-gdp-container" style="display: none;">
                     <div class="kpi-title mb-2 px-2 text-info fw-bold"><i class="fa-solid fa-landmark me-1"></i> GDP SECTOR DASHBOARD</div>
@@ -4862,9 +4854,6 @@
                                         </button>
                                         <button type="button" class="btn btn-outline-primary px-4 py-2 rounded-pill fw-semibold" onclick="switchSection('out_of_india')">
                                             <i class="fa-solid fa-earth-americas me-2"></i>Global Markets
-                                        </button>
-                                        <button type="button" class="btn btn-outline-secondary px-4 py-2 rounded-pill fw-semibold" onclick="switchSection('compare')">
-                                            <i class="fa-solid fa-code-compare me-2"></i>Compare Ideas
                                         </button>
                                         <button type="button" class="btn btn-outline-success px-4 py-2 rounded-pill fw-semibold" onclick="switchSection('import_export')">
                                             <i class="fa-solid fa-ship me-2"></i>Import &amp; Export
@@ -6605,479 +6594,6 @@
                     </div>
                 </div>
 
-                <!-- ========================================================================= -->
-                <!-- SECTION 3: TWO CATEGORY & TWO SUBCATEGORY COMPARISON MATRIX (MYSQL LIVE)  -->
-                <!-- ========================================================================= -->
-
-                <!-- COMPARISON PAGE 1: TWO CATEGORIES COMPARISON -->
-                <div class="page-view" id="page_compare_categories" style="display: none;">
-                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                        <div>
-                            <h3 class="fw-bold m-0">TWO CATEGORIES COMPARISON</h3>
-                            <p class="text-muted small m-0" id="cmp-cat-subtitle">Select any two business categories (Indian Domestic or Outside India) to compare volume, subcategories, investment ranges, AI &amp; robotics adoption, scale mix, and locations.</p>
-                        </div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <button type="button" class="btn btn-sm btn-primary compare-mode-btn" onclick="showPage('page_compare_categories')">
-                                <i class="fa-solid fa-layer-group me-1"></i>Two Categories Compare
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary compare-mode-btn" onclick="showPage('page_compare_subcategories')">
-                                <i class="fa-solid fa-sitemap me-1"></i>Two Subcategories Compare
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Dual Category Selection Toolbar -->
-                    <div class="slicer-toolbar mb-4">
-                        <div class="row g-3 align-items-end">
-                            <div class="col-lg-5">
-                                <div class="p-3 rounded-3 compare-side-a" style="background-color: var(--bg-subtle-box); border: 1px solid var(--border-color);">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <span class="badge bg-primary">Category A</span>
-                                        <span class="small text-muted">Left Comparison Baseline</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-bold text-muted mb-1">Dataset Section (A)</label>
-                                        <select class="form-select form-select-sm fw-semibold" id="cmp-cat-source-a">
-                                            <option value="india">🇮🇳 Indian Domestic (business_ideas)</option>
-                                            <option value="international">🌐 Outside India (international_business_ideas)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="form-label small fw-bold text-muted mb-1">Select Category A</label>
-                                        <div class="dropdown subcat-dropdown" id="cmp-cat-dropdown-a">
-                                            <input type="hidden" id="cmp-cat-value-a" value="All">
-                                            <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="cmp-cat-btn-a" aria-expanded="false">
-                                                Select Category A...
-                                            </button>
-                                            <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="cmp-cat-menu-a" aria-labelledby="cmp-cat-btn-a">
-                                                <input type="text" class="form-control form-control-sm mb-2" id="cmp-cat-search-a" placeholder="Search Category A...">
-                                                <div class="small text-muted px-1 mb-1" id="cmp-cat-status-a">Loading categories...</div>
-                                                <div class="subcat-list-scroll" id="cmp-cat-list-a"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-lg-2 d-flex flex-column gap-2 justify-content-center">
-                                <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" id="btn-cmp-cat-swap" title="Swap Category A and Category B">
-                                    <i class="fa-solid fa-right-left me-1"></i>Swap A ⇄ B
-                                </button>
-                                <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btn-cmp-cat-run">
-                                    <i class="fa-solid fa-code-compare me-1"></i>Compare Now
-                                </button>
-                            </div>
-
-                            <div class="col-lg-5">
-                                <div class="p-3 rounded-3 compare-side-b" style="background-color: var(--bg-subtle-box); border: 1px solid var(--border-color);">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <span class="badge" style="background-color: var(--secondary-teal); color: #fff;">Category B</span>
-                                        <span class="small text-muted">Right Comparison Target</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-bold text-muted mb-1">Dataset Section (B)</label>
-                                        <select class="form-select form-select-sm fw-semibold" id="cmp-cat-source-b">
-                                            <option value="india">🇮🇳 Indian Domestic (business_ideas)</option>
-                                            <option value="international">🌐 Outside India (international_business_ideas)</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="form-label small fw-bold text-muted mb-1">Select Category B</label>
-                                        <div class="dropdown subcat-dropdown" id="cmp-cat-dropdown-b">
-                                            <input type="hidden" id="cmp-cat-value-b" value="All">
-                                            <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="cmp-cat-btn-b" aria-expanded="false">
-                                                Select Category B...
-                                            </button>
-                                            <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="cmp-cat-menu-b" aria-labelledby="cmp-cat-btn-b">
-                                                <input type="text" class="form-control form-control-sm mb-2" id="cmp-cat-search-b" placeholder="Search Category B...">
-                                                <div class="small text-muted px-1 mb-1" id="cmp-cat-status-b">Loading categories...</div>
-                                                <div class="subcat-list-scroll" id="cmp-cat-list-b"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Side-by-Side Category Summary Cards -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-lg-6">
-                            <div class="dash-card compare-side-a h-100" id="cmp-cat-card-a">
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <div>
-                                        <span class="badge bg-primary-subtle text-primary mb-1" id="cmp-cat-a-badge">Category A • India</span>
-                                        <h5 class="fw-bold m-0" id="cmp-cat-a-title">Select Category A</h5>
-                                        <div class="small text-muted" id="cmp-cat-a-sector">--</div>
-                                    </div>
-                                    <div class="text-end">
-                                        <div class="fs-4 fw-bold text-primary" id="cmp-cat-a-ideas">0</div>
-                                        <div class="small text-muted">Total Ideas</div>
-                                    </div>
-                                </div>
-                                <div class="row g-2 pt-2 border-top small">
-                                    <div class="col-4">
-                                        <div class="text-muted">Subcategories</div>
-                                        <div class="fw-bold" id="cmp-cat-a-subs">0</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="text-muted">Avg Investment</div>
-                                        <div class="fw-bold text-success" id="cmp-cat-a-inv">N/A</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="text-muted">AI / Robotics</div>
-                                        <div class="fw-bold" id="cmp-cat-a-tech">0% / 0%</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card compare-side-b h-100" id="cmp-cat-card-b">
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <div>
-                                        <span class="badge bg-info-subtle text-info mb-1" id="cmp-cat-b-badge">Category B • India</span>
-                                        <h5 class="fw-bold m-0" id="cmp-cat-b-title">Select Category B</h5>
-                                        <div class="small text-muted" id="cmp-cat-b-sector">--</div>
-                                    </div>
-                                    <div class="text-end">
-                                        <div class="fs-4 fw-bold" style="color: var(--secondary-teal);" id="cmp-cat-b-ideas">0</div>
-                                        <div class="small text-muted">Total Ideas</div>
-                                    </div>
-                                </div>
-                                <div class="row g-2 pt-2 border-top small">
-                                    <div class="col-4">
-                                        <div class="text-muted">Subcategories</div>
-                                        <div class="fw-bold" id="cmp-cat-b-subs">0</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="text-muted">Avg Investment</div>
-                                        <div class="fw-bold text-success" id="cmp-cat-b-inv">N/A</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="text-muted">AI / Robotics</div>
-                                        <div class="fw-bold" id="cmp-cat-b-tech">0% / 0%</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Dynamic Insight Card -->
-                    <div class="dash-card mb-4" style="border-left: 4px solid var(--primary-blue);">
-                        <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-bolt me-2"></i>Category Comparison Synthesis (MySQL Live)</h6>
-                        <p class="text-muted small mb-0" id="cmp-cat-insight-text">
-                            Select two categories above to compare idea density, capital requirements, scale distribution, and automation profiles.
-                        </p>
-                    </div>
-
-                    <!-- Comparative Charts -->
-                    <div class="row g-4 mb-4">
-                        <div class="col-lg-4">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-robot text-primary me-2"></i>AI &amp; Robotics Adoption (%)</h6>
-                                <div class="chart-box"><canvas id="chart-cmp-cat-tech"></canvas></div>
-                            </div>
-                        </div>
-                        <div class="col-lg-4">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-chart-bar text-success me-2"></i>Scale Mix Comparison</h6>
-                                <div class="chart-box"><canvas id="chart-cmp-cat-scale"></canvas></div>
-                            </div>
-                        </div>
-                        <div class="col-lg-4">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-coins text-warning me-2"></i>Investment Brackets Distribution</h6>
-                                <div class="chart-box"><canvas id="chart-cmp-cat-inv"></canvas></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Side-by-Side Category Comparison Matrix Table -->
-                    <div class="dash-card mb-4">
-                        <h6 class="fw-bold text-primary mb-3"><i class="fa-solid fa-table-columns me-2"></i>Category vs Category Attribute Matrix</h6>
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 22%;">Comparison Dimension</th>
-                                        <th style="width: 29%;" id="cmp-cat-th-a">Category A</th>
-                                        <th style="width: 29%;" id="cmp-cat-th-b">Category B</th>
-                                        <th style="width: 20%;">Difference / Insight</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="cmp-cat-table-body">
-                                    <tr><td colspan="4" class="text-center text-muted py-4">Select Category A and Category B above to compare.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Top Subcategories / Sample Ideas Side-by-Side -->
-                    <div class="row g-4">
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold text-primary mb-3" id="cmp-cat-subs-title-a"><i class="fa-solid fa-sitemap me-2"></i>Sample Subcategories in Category A</h6>
-                                <div id="cmp-cat-subs-a" class="d-flex flex-column gap-2 small text-muted">Select Category A to preview subcategories.</div>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3" style="color: var(--secondary-teal);" id="cmp-cat-subs-title-b"><i class="fa-solid fa-sitemap me-2"></i>Sample Subcategories in Category B</h6>
-                                <div id="cmp-cat-subs-b" class="d-flex flex-column gap-2 small text-muted">Select Category B to preview subcategories.</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- COMPARISON PAGE 2: TWO SUBCATEGORIES COMPARISON -->
-                <div class="page-view" id="page_compare_subcategories" style="display: none;">
-                    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                        <div>
-                            <h3 class="fw-bold m-0">TWO SUBCATEGORIES COMPARISON</h3>
-                            <p class="text-muted small m-0" id="cmp-sub-subtitle">Select any two subcategories (Indian Domestic or Outside India) for an attribute-by-attribute blueprint comparison.</p>
-                        </div>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <button type="button" class="btn btn-sm btn-outline-primary compare-mode-btn" onclick="showPage('page_compare_categories')">
-                                <i class="fa-solid fa-layer-group me-1"></i>Two Categories Compare
-                            </button>
-                            <button type="button" class="btn btn-sm btn-primary compare-mode-btn" onclick="showPage('page_compare_subcategories')">
-                                <i class="fa-solid fa-sitemap me-1"></i>Two Subcategories Compare
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Dual Subcategory Selection Toolbar -->
-                    <div class="slicer-toolbar mb-4">
-                        <div class="row g-3 align-items-end">
-                            <div class="col-lg-5">
-                                <div class="p-3 rounded-3 compare-side-a" style="background-color: var(--bg-subtle-box); border: 1px solid var(--border-color);">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <span class="badge bg-primary">Subcategory A</span>
-                                        <span class="small text-muted">Left Blueprint Baseline</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-bold text-muted mb-1">Dataset Section (A)</label>
-                                        <select class="form-select form-select-sm fw-semibold" id="cmp-sub-source-a">
-                                            <option value="india">🇮🇳 Indian Domestic (business_ideas)</option>
-                                            <option value="international">🌐 Outside India (international_business_ideas)</option>
-                                        </select>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-bold text-muted mb-1">Filter by Category (Optional)</label>
-                                        <div class="dropdown subcat-dropdown" id="cmp-sub-cat-dropdown-a">
-                                            <input type="hidden" id="cmp-sub-cat-value-a" value="All">
-                                            <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="cmp-sub-cat-btn-a" aria-expanded="false">
-                                                All Categories
-                                            </button>
-                                            <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="cmp-sub-cat-menu-a" aria-labelledby="cmp-sub-cat-btn-a">
-                                                <input type="text" class="form-control form-control-sm mb-2" id="cmp-sub-cat-search-a" placeholder="Filter Category A...">
-                                                <div class="small text-muted px-1 mb-1" id="cmp-sub-cat-status-a">Loading categories...</div>
-                                                <div class="subcat-list-scroll" id="cmp-sub-cat-list-a"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label class="form-label small fw-bold text-muted mb-1">Select Subcategory A</label>
-                                        <div class="dropdown subcat-dropdown" id="cmp-sub-dropdown-a">
-                                            <input type="hidden" id="cmp-sub-value-a" value="All">
-                                            <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="cmp-sub-btn-a" aria-expanded="false">
-                                                Select Subcategory A...
-                                            </button>
-                                            <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="cmp-sub-menu-a" aria-labelledby="cmp-sub-btn-a">
-                                                <input type="text" class="form-control form-control-sm mb-2" id="cmp-sub-search-a" placeholder="Search Subcategory A...">
-                                                <div class="small text-muted px-1 mb-1" id="cmp-sub-status-a">Loading subcategories...</div>
-                                                <div class="subcat-list-scroll" id="cmp-sub-list-a"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-lg-2 d-flex flex-column gap-2 justify-content-center">
-                                <button type="button" class="btn btn-sm btn-outline-secondary fw-semibold" id="btn-cmp-sub-swap" title="Swap Subcategory A and Subcategory B">
-                                    <i class="fa-solid fa-right-left me-1"></i>Swap A ⇄ B
-                                </button>
-                                <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btn-cmp-sub-run">
-                                    <i class="fa-solid fa-code-compare me-1"></i>Compare Now
-                                </button>
-                            </div>
-
-                            <div class="col-lg-5">
-                                <div class="p-3 rounded-3 compare-side-b" style="background-color: var(--bg-subtle-box); border: 1px solid var(--border-color);">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <span class="badge" style="background-color: var(--secondary-teal); color: #fff;">Subcategory B</span>
-                                        <span class="small text-muted">Right Blueprint Target</span>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-bold text-muted mb-1">Dataset Section (B)</label>
-                                        <select class="form-select form-select-sm fw-semibold" id="cmp-sub-source-b">
-                                            <option value="india">🇮🇳 Indian Domestic (business_ideas)</option>
-                                            <option value="international">🌐 Outside India (international_business_ideas)</option>
-                                        </select>
-                                    </div>
-                                    <div class="mb-2">
-                                        <label class="form-label small fw-bold text-muted mb-1">Filter by Category (Optional)</label>
-                                        <div class="dropdown subcat-dropdown" id="cmp-sub-cat-dropdown-b">
-                                            <input type="hidden" id="cmp-sub-cat-value-b" value="All">
-                                            <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="cmp-sub-cat-btn-b" aria-expanded="false">
-                                                All Categories
-                                            </button>
-                                            <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="cmp-sub-cat-menu-b" aria-labelledby="cmp-sub-cat-btn-b">
-                                                <input type="text" class="form-control form-control-sm mb-2" id="cmp-sub-cat-search-b" placeholder="Filter Category B...">
-                                                <div class="small text-muted px-1 mb-1" id="cmp-sub-cat-status-b">Loading categories...</div>
-                                                <div class="subcat-list-scroll" id="cmp-sub-cat-list-b"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <label class="form-label small fw-bold text-muted mb-1">Select Subcategory B</label>
-                                        <div class="dropdown subcat-dropdown" id="cmp-sub-dropdown-b">
-                                            <input type="hidden" id="cmp-sub-value-b" value="All">
-                                            <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="cmp-sub-btn-b" aria-expanded="false">
-                                                Select Subcategory B...
-                                            </button>
-                                            <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="cmp-sub-menu-b" aria-labelledby="cmp-sub-btn-b">
-                                                <input type="text" class="form-control form-control-sm mb-2" id="cmp-sub-search-b" placeholder="Search Subcategory B...">
-                                                <div class="small text-muted px-1 mb-1" id="cmp-sub-status-b">Loading subcategories...</div>
-                                                <div class="subcat-list-scroll" id="cmp-sub-list-b"></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Side-by-Side Subcategory Summary Cards -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-lg-6">
-                            <div class="dash-card compare-side-a h-100" id="cmp-sub-card-a">
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <div style="min-width: 0;">
-                                        <span class="badge bg-primary-subtle text-primary mb-1" id="cmp-sub-a-badge">Subcategory A • India</span>
-                                        <h5 class="fw-bold m-0 text-truncate" id="cmp-sub-a-title">Select Subcategory A</h5>
-                                        <div class="small text-muted text-truncate" id="cmp-sub-a-cat">--</div>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0 d-none" id="btn-cmp-sub-a-view">
-                                        <i class="fa-solid fa-eye me-1"></i>View DPR
-                                    </button>
-                                </div>
-                                <div class="row g-2 pt-2 border-top small">
-                                    <div class="col-3">
-                                        <div class="text-muted">Records</div>
-                                        <div class="fw-bold" id="cmp-sub-a-ideas">0</div>
-                                    </div>
-                                    <div class="col-3">
-                                        <div class="text-muted">Scale</div>
-                                        <div class="fw-bold" id="cmp-sub-a-scale">--</div>
-                                    </div>
-                                    <div class="col-3">
-                                        <div class="text-muted">Investment</div>
-                                        <div class="fw-bold text-success" id="cmp-sub-a-inv">N/A</div>
-                                    </div>
-                                    <div class="col-3">
-                                        <div class="text-muted">AI / Robots</div>
-                                        <div class="fw-bold" id="cmp-sub-a-tech">--</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card compare-side-b h-100" id="cmp-sub-card-b">
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    <div style="min-width: 0;">
-                                        <span class="badge bg-info-subtle text-info mb-1" id="cmp-sub-b-badge">Subcategory B • India</span>
-                                        <h5 class="fw-bold m-0 text-truncate" id="cmp-sub-b-title">Select Subcategory B</h5>
-                                        <div class="small text-muted text-truncate" id="cmp-sub-b-cat">--</div>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0 d-none" id="btn-cmp-sub-b-view">
-                                        <i class="fa-solid fa-eye me-1"></i>View DPR
-                                    </button>
-                                </div>
-                                <div class="row g-2 pt-2 border-top small">
-                                    <div class="col-3">
-                                        <div class="text-muted">Records</div>
-                                        <div class="fw-bold" id="cmp-sub-b-ideas">0</div>
-                                    </div>
-                                    <div class="col-3">
-                                        <div class="text-muted">Scale</div>
-                                        <div class="fw-bold" id="cmp-sub-b-scale">--</div>
-                                    </div>
-                                    <div class="col-3">
-                                        <div class="text-muted">Investment</div>
-                                        <div class="fw-bold text-success" id="cmp-sub-b-inv">N/A</div>
-                                    </div>
-                                    <div class="col-3">
-                                        <div class="text-muted">AI / Robots</div>
-                                        <div class="fw-bold" id="cmp-sub-b-tech">--</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Dynamic Subcategory Insight -->
-                    <div class="dash-card mb-4" style="border-left: 4px solid var(--secondary-teal);">
-                        <h6 class="fw-bold mb-1" style="color: var(--secondary-teal);"><i class="fa-solid fa-scale-balanced me-2"></i>Subcategory Comparison Synthesis (MySQL Live)</h6>
-                        <p class="text-muted small mb-0" id="cmp-sub-insight-text">
-                            Select two subcategories above to compare capital needs, machinery, skills, policies, location hubs, and automation readiness.
-                        </p>
-                    </div>
-
-                    <!-- Subcategory Charts -->
-                    <div class="row g-4 mb-4">
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-indian-rupee-sign text-success me-2"></i>Capital Requirement Comparison (Min / Avg / Max in ₹ Lakhs)</h6>
-                                <div class="chart-box"><canvas id="chart-cmp-sub-inv"></canvas></div>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3"><i class="fa-solid fa-microchip text-primary me-2"></i>AI &amp; Robotics Readiness (%)</h6>
-                                <div class="chart-box"><canvas id="chart-cmp-sub-tech"></canvas></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Full Blueprint Comparison Matrix Table -->
-                    <div class="dash-card mb-4">
-                        <h6 class="fw-bold text-primary mb-3"><i class="fa-solid fa-table-columns me-2"></i>Subcategory Blueprint Side-by-Side Matrix</h6>
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle">
-                                <thead>
-                                    <tr>
-                                        <th style="width: 20%;">Business Attribute</th>
-                                        <th style="width: 30%;" id="cmp-sub-th-a">Subcategory A</th>
-                                        <th style="width: 30%;" id="cmp-sub-th-b">Subcategory B</th>
-                                        <th style="width: 20%;">Comparison / Delta</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="cmp-sub-table-body">
-                                    <tr><td colspan="4" class="text-center text-muted py-4">Select Subcategory A and Subcategory B above to compare blueprints.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Matching Records Side-by-Side -->
-                    <div class="row g-4">
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold text-primary mb-3" id="cmp-sub-ideas-title-a"><i class="fa-solid fa-list-check me-2"></i>Matching Records — Subcategory A</h6>
-                                <div id="cmp-sub-ideas-a" class="d-flex flex-column gap-2 small text-muted">No subcategory selected.</div>
-                            </div>
-                        </div>
-                        <div class="col-lg-6">
-                            <div class="dash-card h-100">
-                                <h6 class="fw-bold mb-3" style="color: var(--secondary-teal);" id="cmp-sub-ideas-title-b"><i class="fa-solid fa-list-check me-2"></i>Matching Records — Subcategory B</h6>
-                                <div id="cmp-sub-ideas-b" class="d-flex flex-column gap-2 small text-muted">No subcategory selected.</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-
                 <!-- ========================================================= -->
                 <!-- PAGE: GDP SECTOR OVERVIEW -->
                 <!-- ========================================================= -->
@@ -8518,7 +8034,6 @@
                         <a href="javascript:void(0)" onclick="switchSection('home')">Home</a>
                         <a href="javascript:void(0)" onclick="switchSection('india')">India Ideas</a>
                         <a href="javascript:void(0)" onclick="switchSection('out_of_india')">Global Ideas</a>
-                        <a href="javascript:void(0)" onclick="switchSection('compare')">Compare</a>
                         <a href="javascript:void(0)" onclick="switchSection('gdp')">GDP Sectors</a>
                     </div>
                     <div class="d-flex align-items-center gap-3 small">
@@ -8734,7 +8249,7 @@
     <!-- Application Controller Logic -->
     <script>
         // State management
-        let currentSection = 'home'; // 'home', 'india', 'out_of_india', 'compare', 'gdp', 'automation', 'account', 'admin', 'superadmin'
+        let currentSection = 'home'; // 'home', 'india', 'out_of_india', 'gdp', 'automation', 'account', 'admin', 'superadmin'
         let currentFilteredIdeas = [];
         let currentOutFilteredIdeas = [];
         let currentSearchQuery = "";
@@ -8779,7 +8294,6 @@
             if (homeBtn) homeBtn.classList.toggle('active', sec === 'home');
             document.getElementById('sec-btn-india').classList.toggle('active', sec === 'india');
             document.getElementById('sec-btn-out').classList.toggle('active', sec === 'out_of_india');
-            document.getElementById('sec-btn-compare').classList.toggle('active', sec === 'compare');
             const gdpBtn = document.getElementById('sec-btn-gdp');
             if (gdpBtn) gdpBtn.classList.toggle('active', sec === 'gdp');
             const ieBtn = document.getElementById('sec-btn-import-export');
@@ -8820,7 +8334,6 @@
             // Update sidebars
             document.getElementById('nav-india-container').style.display = (sec === 'india') ? 'block' : 'none';
             document.getElementById('nav-out-container').style.display = (sec === 'out_of_india') ? 'block' : 'none';
-            document.getElementById('nav-compare-container').style.display = (sec === 'compare') ? 'block' : 'none';
             document.getElementById('nav-gdp-container').style.display = (sec === 'gdp') ? 'block' : 'none';
             const ieNav = document.getElementById('nav-import-export-container');
             if (ieNav) ieNav.style.display = (sec === 'import_export') ? 'block' : 'none';
@@ -8847,10 +8360,6 @@
                 badge.innerHTML = '<i class="fa-solid fa-database me-1"></i> MySQL: international_business_ideas';
                 badge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start';
                 showPage('page_out_overview');
-            } else if (sec === 'compare') {
-                badge.innerHTML = '<i class="fa-solid fa-code-compare me-1"></i> Category &amp; Subcategory Compare';
-                badge.className = 'badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start';
-                showPage('page_compare_categories');
             } else if (sec === 'gdp') {
                 badge.innerHTML = '<i class="fa-solid fa-landmark me-1"></i> India GDP Sectors';
                 badge.className = 'badge bg-info-subtle text-info border border-info-subtle px-2 py-1 rounded-pill small fw-semibold w-100 text-start';
@@ -8922,12 +8431,11 @@
             // Update active link in relevant nav container
             const activeNav = (currentSection === 'india') ? '#dashboard-nav-india' : 
                               ((currentSection === 'out_of_india') ? '#dashboard-nav-out' : 
-                              ((currentSection === 'compare') ? '#dashboard-nav-compare' : 
                               ((currentSection === 'import_export') ? '#dashboard-nav-import-export' :
                               ((currentSection === 'automation') ? '#dashboard-nav-automation' :
                               ((currentSection === 'account') ? '#dashboard-nav-account' :
                               ((currentSection === 'admin') ? '#dashboard-nav-admin' :
-                              ((currentSection === 'superadmin') ? '#dashboard-nav-superadmin' : '#dashboard-nav-gdp')))))));
+                              ((currentSection === 'superadmin') ? '#dashboard-nav-superadmin' : '#dashboard-nav-gdp'))))));
             if (currentSection === 'import_export') {
                 const activeSide = (window.ieState && window.ieState.sidebarMode) ? window.ieState.sidebarMode : 'DEPT';
                 document.querySelectorAll('#dashboard-nav-import-export .nav-link').forEach(link => {
@@ -9134,7 +8642,8 @@
             }
 
             function syncCanvasVisibility() {
-                const visible = shell.style.display !== 'none';
+                const isMobile = window.innerWidth <= 767.98;
+                const visible = !isMobile && !document.hidden && shell.style.display !== 'none';
                 if (visible && !animId) {
                     resizeCanvas();
                     if (!particles.length) seedParticles();
@@ -9145,10 +8654,9 @@
                 }
             }
 
+            document.addEventListener('visibilitychange', syncCanvasVisibility);
             window.addEventListener('resize', () => {
-                if (shell.style.display !== 'none') {
-                    resizeCanvas();
-                }
+                syncCanvasVisibility();
             });
             window.addEventListener('pointermove', e => {
                 if (shell.style.display === 'none') return;
@@ -9359,7 +8867,7 @@
                     setGauge('bm-gauge-ai', 'bm-gauge-ai-val', aiPct);
                 }
 
-                if (!reduced) {
+                if (!reduced && window.innerWidth > 767.98) {
                     vizAnimId = requestAnimationFrame(renderVizFrame);
                 }
             }
@@ -9515,7 +9023,8 @@
 
             function syncStickerStage() {
                 const homePage = document.getElementById('page_home');
-                const visible = shell.style.display !== 'none' && stage.style.display !== 'none' && (!homePage || homePage.style.display !== 'none');
+                const isMobile = window.innerWidth <= 767.98;
+                const visible = !isMobile && !document.hidden && shell.style.display !== 'none' && stage.style.display !== 'none' && (!homePage || homePage.style.display !== 'none');
                 if (visible) {
                     if (!states.length) initPositions();
                     if (!roamId) roamId = requestAnimationFrame(stepStickers);

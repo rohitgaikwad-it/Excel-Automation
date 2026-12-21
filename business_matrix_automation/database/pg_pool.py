@@ -20,6 +20,15 @@ logger = logging.getLogger("business_matrix.pg_pool")
 
 _RE_INSERT = re.compile(r"^\s*INSERT\b", re.I)
 _RE_INSERT_IGNORE = re.compile(r"^\s*INSERT\s+IGNORE\s+INTO\b", re.I)
+_RE_SQL_SINGLE_QUOTED = re.compile(r"'(?:[^']|'')*'")
+_RE_SINGLE_PERCENT = re.compile(r"(?<!%)%(?!%)")
+
+
+def _escape_pg_percent_literals(sql: str) -> str:
+    """Escape literal '%' inside SQL single-quoted strings for psycopg2 parameterized queries."""
+    if "%" not in sql or "'" not in sql:
+        return sql
+    return _RE_SQL_SINGLE_QUOTED.sub(lambda m: _RE_SINGLE_PERCENT.sub("%%", m.group(0)), sql)
 
 
 @dataclass(frozen=True)
@@ -97,10 +106,10 @@ class _PgCompatCursor:
         self._cached_lastrowid = None
         if params is None:
             return self._cur.execute(pg_sql)
-        return self._cur.execute(pg_sql, params)
+        return self._cur.execute(_escape_pg_percent_literals(pg_sql), params)
 
     def executemany(self, sql: str, seq_of_params: Sequence[Any]) -> Any:
-        pg_sql = _translate_sql_for_pg(sql)
+        pg_sql = _escape_pg_percent_literals(_translate_sql_for_pg(sql))
         self._was_insert = False
         self._cached_lastrowid = None
         return self._cur.executemany(pg_sql, seq_of_params)
