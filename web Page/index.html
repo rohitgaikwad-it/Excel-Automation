@@ -3830,7 +3830,14 @@
            ALL-DEVICE & MOBILE RESPONSIVENESS
            ========================================================================= */
         html, body {
-            overflow-x: hidden;
+            overflow-x: clip;
+            max-width: 100%;
+        }
+        #bm-main-content,
+        .page-view,
+        .dash-card,
+        .slicer-toolbar {
+            min-width: 0;
             max-width: 100%;
         }
         .bm-mobile-sidebar-btn {
@@ -3885,6 +3892,8 @@
             }
             .bm-subnav-bar .section-pill-btn {
                 scroll-snap-align: start;
+                flex-shrink: 0;
+                white-space: nowrap;
             }
         }
         @media (max-width: 767.98px) {
@@ -3924,7 +3933,7 @@
                 transform: translateX(-105%);
                 transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
                 box-shadow: 12px 0 36px rgba(2, 6, 23, 0.45);
-                padding-top: 18px;
+                padding-top: 14px;
             }
             #bm-sidebar.bm-drawer-open {
                 transform: translateX(0);
@@ -3936,6 +3945,9 @@
             .dash-card {
                 padding: 14px !important;
             }
+            .slicer-toolbar {
+                padding: 12px !important;
+            }
             .table-responsive table {
                 font-size: 0.82rem;
             }
@@ -3943,10 +3955,19 @@
                 margin: 0.5rem;
                 max-width: calc(100vw - 1rem);
             }
+            .bm-auth-backdrop {
+                padding: 16px 12px;
+                align-items: flex-start;
+            }
             .bm-auth-card {
                 width: calc(100vw - 24px) !important;
                 max-width: 100% !important;
                 padding: 22px 18px !important;
+            }
+            #sa-sub-cat-panel {
+                min-width: 0 !important;
+                width: 100%;
+                max-width: calc(100vw - 32px);
             }
             .bm-scroll-top-btn {
                 right: 14px;
@@ -3974,11 +3995,108 @@
             }
             .bm-settings-btn {
                 padding: 6px 10px;
+                min-height: 36px;
+            }
+            #bm-user-menu-btn {
+                min-height: 36px;
+                padding: 6px 10px !important;
+            }
+            .bm-settings-menu,
+            #bm-user-dropdown .dropdown-menu {
+                min-width: 0 !important;
+                width: min(300px, calc(100vw - 24px));
+                max-width: calc(100vw - 24px);
+            }
+            .bm-auth-card {
+                border-radius: 20px;
+                padding: 20px 16px !important;
+            }
+            .bm-otp-widget {
+                height: 52px;
+            }
+            .bm-otp-cells {
+                gap: 6px;
+            }
+            .bm-otp-cell {
+                font-size: 1.3rem;
+                border-radius: 12px;
+            }
+            .bm-viz-gauges {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+            }
+            .bm-viz-gauge svg {
+                width: 44px;
+                height: 44px;
+            }
+            .bm-viz-hub-ring {
+                width: 104px;
+                height: 104px;
+            }
+            .bm-home-sticker {
+                padding: 6px 12px 6px 6px;
+                font-size: 0.8rem;
+            }
+            .bm-ov-header h3 {
+                font-size: 1.15rem;
+            }
+            .bm-ov-filterbar {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                padding: 10px 12px;
+            }
+            .bm-ov-filterbar > button,
+            .bm-ov-filterbar > a {
+                grid-column: 1 / -1;
+                width: 100%;
+            }
+            .chart-box {
+                height: 230px;
+            }
+            .subcat-dropdown-menu {
+                min-width: 0;
+                width: 100%;
+                max-width: calc(100vw - 24px);
+            }
+            .bm-subcat-search-wrap {
+                min-width: 0 !important;
+                width: 100%;
+            }
+            .bm-cat-card-stats {
+                gap: 6px;
+            }
+            .bm-cat-stat-num {
+                font-size: 0.88rem;
+            }
+            #excel-rows-search,
+            #auto-rows-section-filter,
+            #excel-rows-status-filter,
+            #sa-users-role-filter,
+            #sa-users-search,
+            #sa-logs-status,
+            #sa-logs-email,
+            #sa-sub-specific-search,
+            #dpr-print-layout-mode,
+            #ov-trends-range,
+            #out-trends-range {
+                width: 100% !important;
+                max-width: 100% !important;
+            }
+            #bm-live-user-toast {
+                right: 12px !important;
+                left: 12px !important;
+                bottom: 12px !important;
+                max-width: none !important;
             }
             input.form-control,
             select.form-select,
             textarea.form-control {
                 font-size: 16px;
+            }
+        }
+        @media (max-width: 399.98px) {
+            .bm-ov-filterbar {
+                grid-template-columns: 1fr;
             }
         }
     </style>
@@ -4589,6 +4707,12 @@
         <div class="row">
             <!-- SIDEBAR NAVIGATION -->
             <nav class="col-md-3 col-lg-2 d-none sidebar" id="bm-sidebar">
+                <div class="d-flex d-md-none justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                    <span class="fw-bold small text-uppercase text-muted">Navigation</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="toggleMobileSidebar(false)" aria-label="Close navigation">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
                 <!-- INDIA NAVIGATION -->
                 <div id="nav-india-container">
                     <div class="kpi-title mb-2 px-2 text-primary fw-bold"><i class="fa-solid fa-layer-group me-1"></i> INDIA DOMESTIC PAGES</div>
@@ -5537,7 +5661,7 @@
                                     <h5 class="fw-bold m-0" id="india-subcat-active-title">Category</h5>
                                     <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1" id="india-subcat-active-count">0 Subcategories</span>
                                 </div>
-                                <div style="min-width: 240px;">
+                                <div class="bm-subcat-search-wrap" style="min-width: 240px;">
                                     <input type="text" class="form-control form-control-sm" id="india-subcat-card-search" placeholder="Search subcategories in this category...">
                                 </div>
                             </div>
@@ -6138,7 +6262,7 @@
                                     <h5 class="fw-bold m-0" id="out-subcat-active-title">Global Category</h5>
                                     <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1" id="out-subcat-active-count">0 Subcategories</span>
                                 </div>
-                                <div style="min-width: 240px;">
+                                <div class="bm-subcat-search-wrap" style="min-width: 240px;">
                                     <input type="text" class="form-control form-control-sm" id="out-subcat-card-search" placeholder="Search global subcategories in this category...">
                                 </div>
                             </div>
@@ -7984,7 +8108,7 @@
                                                     <span class="me-2" id="sa-sub-specific-mode-badge">Mode: Auto Top N Subcategories</span>
                                                     <span class="text-muted" id="sa-sub-specific-count-label"></span>
                                                 </div>
-                                                <div class="d-flex gap-2 align-items-center">
+                                                <div class="d-flex gap-2 align-items-center flex-wrap">
                                                     <input type="text" class="form-control form-control-sm" id="sa-sub-specific-search" placeholder="Filter subcategories..." style="width: 210px;">
                                                     <button type="button" class="btn btn-sm btn-outline-secondary" id="sa-sub-specific-auto-btn">Use Auto Count</button>
                                                 </div>
@@ -8010,7 +8134,7 @@
                             <div class="dash-card">
                                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                     <h6 class="fw-bold m-0">Platform Activity &amp; Security Audit Logs</h6>
-                                    <div class="d-flex gap-2">
+                                    <div class="d-flex gap-2 flex-wrap">
                                         <select class="form-select form-select-sm" id="sa-logs-status" style="width:140px;"><option value="All">All Statuses</option><option value="SUCCESS">SUCCESS</option><option value="FAILED">FAILED</option><option value="BLOCKED">BLOCKED</option></select>
                                         <input type="text" class="form-control form-control-sm" id="sa-logs-email" placeholder="Filter email..." style="width:180px;">
                                         <button class="btn btn-sm btn-outline-primary" onclick="window.AuthPortal && window.AuthPortal.loadSuperAdminLogs()">Filter</button>
