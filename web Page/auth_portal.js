@@ -3403,7 +3403,7 @@
         const modalEl = document.getElementById('bmAccountAlreadyActiveModal');
         const msgEl = document.getElementById('bm-active-modal-msg');
         if (msgEl) {
-            msgEl.textContent = 'Your Business Matrix account is currently active on another device. Please log out from your existing device before accessing your account here.';
+            msgEl.textContent = 'Your account is currently active on another device. Please log out from your existing device before logging in here.';
         }
         if (modalEl && window.bootstrap && window.bootstrap.Modal) {
             window.bootstrap.Modal.getOrCreateInstance(modalEl).show();

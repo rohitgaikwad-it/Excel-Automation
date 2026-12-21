@@ -428,6 +428,60 @@ class AuthRepository:
                 database_uri=database_uri,
                 auto_create_mysql_db=auto_create_mysql_db,
             )
+        self._session_schema_checked = False
+        self._session_schema_lock = threading.Lock()
+
+    def _ensure_session_columns_once(self) -> None:
+        if self._session_schema_checked:
+            return
+        with self._session_schema_lock:
+            if self._session_schema_checked:
+                return
+            try:
+                if self.repo.is_postgres:
+                    with self.repo._tx() as (cur, _ph):
+                        for ddl in (
+                            "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS device_type character varying(32) NOT NULL DEFAULT 'Desktop'",
+                            "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS browser_info character varying(128) NOT NULL DEFAULT 'Unknown'",
+                            "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS os_info character varying(128) NOT NULL DEFAULT 'Unknown'",
+                            "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS session_status character varying(24) NOT NULL DEFAULT 'Active'",
+                            "ALTER TABLE public.user_sessions ADD COLUMN IF NOT EXISTS logout_at timestamp without time zone",
+                        ):
+                            cur.execute(ddl)
+                        try:
+                            cur.execute(
+                                """CREATE UNIQUE INDEX IF NOT EXISTS uq_user_sessions_one_active_per_user
+                                ON public.user_sessions (user_id)
+                                WHERE revoked_at IS NULL AND session_status = 'Active'"""
+                            )
+                        except Exception as idx_exc:
+                            logger.warning("Could not create partial unique index on user_sessions (%s)", idx_exc)
+                elif self.repo.is_sqlite:
+                    with self.repo._tx() as (cur, _ph):
+                        cur.execute("PRAGMA table_info(user_sessions)")
+                        sess_cols = {r[1] for r in cur.fetchall()}
+                        if "device_type" not in sess_cols:
+                            cur.execute("ALTER TABLE user_sessions ADD COLUMN device_type TEXT NOT NULL DEFAULT 'Desktop'")
+                        if "browser_info" not in sess_cols:
+                            cur.execute("ALTER TABLE user_sessions ADD COLUMN browser_info TEXT NOT NULL DEFAULT 'Unknown'")
+                        if "os_info" not in sess_cols:
+                            cur.execute("ALTER TABLE user_sessions ADD COLUMN os_info TEXT NOT NULL DEFAULT 'Unknown'")
+                        if "session_status" not in sess_cols:
+                            cur.execute("ALTER TABLE user_sessions ADD COLUMN session_status TEXT NOT NULL DEFAULT 'Active'")
+                        if "logout_at" not in sess_cols:
+                            cur.execute("ALTER TABLE user_sessions ADD COLUMN logout_at TEXT")
+                        try:
+                            cur.execute(
+                                """CREATE UNIQUE INDEX IF NOT EXISTS uq_user_sessions_one_active_per_user
+                                ON user_sessions (user_id)
+                                WHERE revoked_at IS NULL AND session_status = 'Active'"""
+                            )
+                        except Exception:
+                            pass
+            except Exception as exc:
+                logger.warning("Session schema check skipped (%s)", exc)
+            finally:
+                self._session_schema_checked = True
 
     def init_auth_schema(self) -> None:
         """Create auth/RBAC tables and seed roles & permissions idempotently without deleting existing data."""
@@ -1135,6 +1189,7 @@ class AuthRepository:
             )
 
     def get_active_session_for_user(self, user_id: int) -> Optional[Dict[str, Any]]:
+        self._ensure_session_columns_once()
         now = utc_now()
         with self._get_user_session_lock(user_id):
             with self.repo._tx() as (cur, ph):
@@ -1159,49 +1214,57 @@ class AuthRepository:
         user_agent: str = "",
     ) -> Tuple[Optional[int], Optional[Dict[str, Any]]]:
         """Atomically create a session only if the user has no other active non-expired session."""
+        self._ensure_session_columns_once()
         now = utc_now()
         exp = now + timedelta(hours=ttl_hours)
         device_type, browser_info, os_info = parse_device_metadata(user_agent)
         with self._get_user_session_lock(user_id):
-            with self.repo._tx() as (cur, ph):
-                if self.repo.is_postgres or not self.repo.is_sqlite:
-                    try:
-                        cur.execute(f"SELECT id FROM users WHERE id = {ph} FOR UPDATE", (int(user_id),))
-                        cur.fetchone()
-                    except Exception:
-                        pass
-                self._expire_stale_sessions_in_tx(cur, ph, int(user_id), now)
-                cur.execute(
-                    f"""SELECT id, user_id, device_type, browser_info, os_info, session_status,
-                        ip_address, expires_at, last_seen_at, created_at
-                    FROM user_sessions
-                    WHERE user_id = {ph} AND revoked_at IS NULL AND COALESCE(session_status, 'Active') = 'Active'
-                    ORDER BY id DESC LIMIT 1""",
-                    (int(user_id),),
-                )
-                existing = cur.fetchone()
-                if existing is not None:
-                    return None, dict(existing)
+            try:
+                with self.repo._tx() as (cur, ph):
+                    if self.repo.is_postgres or not self.repo.is_sqlite:
+                        try:
+                            cur.execute(f"SELECT id FROM users WHERE id = {ph} FOR UPDATE", (int(user_id),))
+                            cur.fetchone()
+                        except Exception:
+                            pass
+                    self._expire_stale_sessions_in_tx(cur, ph, int(user_id), now)
+                    cur.execute(
+                        f"""SELECT id, user_id, device_type, browser_info, os_info, session_status,
+                            ip_address, expires_at, last_seen_at, created_at
+                        FROM user_sessions
+                        WHERE user_id = {ph} AND revoked_at IS NULL AND COALESCE(session_status, 'Active') = 'Active'
+                        ORDER BY id DESC LIMIT 1""",
+                        (int(user_id),),
+                    )
+                    existing = cur.fetchone()
+                    if existing is not None:
+                        return None, dict(existing)
 
-                cur.execute(
-                    f"""INSERT INTO user_sessions (
-                        user_id, session_token_hash, ip_address, user_agent,
-                        device_type, browser_info, os_info, session_status, expires_at, last_seen_at
-                    ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
-                    (
-                        int(user_id),
-                        session_token_hash,
-                        ip_address[:64],
-                        user_agent[:512],
-                        device_type,
-                        browser_info,
-                        os_info,
-                        "Active",
-                        fmt_dt(exp),
-                        fmt_dt(now),
-                    ),
-                )
-                return int(cur.lastrowid), None
+                    cur.execute(
+                        f"""INSERT INTO user_sessions (
+                            user_id, session_token_hash, ip_address, user_agent,
+                            device_type, browser_info, os_info, session_status, expires_at, last_seen_at
+                        ) VALUES ({ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph}, {ph})""",
+                        (
+                            int(user_id),
+                            session_token_hash,
+                            ip_address[:64],
+                            user_agent[:512],
+                            device_type,
+                            browser_info,
+                            os_info,
+                            "Active",
+                            fmt_dt(exp),
+                            fmt_dt(now),
+                        ),
+                    )
+                    return int(cur.lastrowid or 0), None
+            except Exception as exc:
+                msg = str(exc).lower()
+                if "unique" in msg or "duplicate" in msg or "uq_user_sessions_one_active_per_user" in msg:
+                    existing = self.get_active_session_for_user(int(user_id))
+                    return None, existing
+                raise
 
     def create_session(
         self,
@@ -1236,6 +1299,7 @@ class AuthRepository:
             return int(cur.lastrowid)
 
     def get_session_user(self, session_token_hash: str) -> Optional[Dict[str, Any]]:
+        self._ensure_session_columns_once()
         now = utc_now()
         with self.repo._tx() as (cur, ph):
             cur.execute(

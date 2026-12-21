@@ -8756,9 +8756,6 @@
             <button type="button" class="bm-mob-sheet-btn" onclick="toggleMobileMoreSheet(false); window.AuthPortal && window.AuthPortal.openAccountPage('page_user_subscription')">
                 <i class="fa-solid fa-gem text-primary"></i><span>Subscription</span>
             </button>
-            <button type="button" class="bm-mob-sheet-btn" onclick="toggleMobileMoreSheet(false); window.LiveMatrix && window.LiveMatrix.printActiveWorkspace()">
-                <i class="fa-solid fa-download text-success"></i><span>Download Report</span>
-            </button>
         </div>
         <div class="d-flex gap-2">
             <button type="button" class="btn btn-sm btn-outline-secondary flex-fill" onclick="setTheme('light')"><i class="fa-solid fa-sun text-warning me-1"></i>Light</button>
@@ -8937,12 +8934,12 @@
             <div class="modal-content border-primary shadow-lg">
                 <div class="modal-header bg-primary-subtle">
                     <h5 class="modal-title fw-bold text-primary-emphasis" id="bm-active-modal-title">
-                        <i class="fa-solid fa-shield-halved me-2"></i>Account Already Active
+                        <i class="fa-solid fa-shield-halved me-2"></i>Account Already Logged In!
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body py-3">
-                    <p class="mb-0" id="bm-active-modal-msg">Your Business Matrix account is currently active on another device. Please log out from your existing device before accessing your account here.</p>
+                    <p class="mb-0" id="bm-active-modal-msg">Your account is currently active on another device. Please log out from your existing device before logging in here.</p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-primary fw-semibold px-4" data-bs-dismiss="modal">OK</button>
