@@ -10,6 +10,11 @@
 (function () {
     'use strict';
 
+    if (typeof window !== 'undefined' && window.Chart && window.innerWidth <= 767.98) {
+        window.Chart.defaults.animation = false;
+        window.Chart.defaults.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    }
+
     const _STATIC_DEV_PORTS = new Set(['3000', '5173', '5500', '5501']);
     const API_BASE = (window.location.protocol === 'file:' || _STATIC_DEV_PORTS.has(window.location.port))
         ? 'http://127.0.0.1:8000'
@@ -6006,11 +6011,19 @@ ${clone.outerHTML}
         bindCategoryCardsFilterControls('out', renderOutCategoryCards, outCatCardsPicker);
         document.getElementById('india-subcat-back-btn')?.addEventListener('click', () => closeCategorySubcategoriesView('india'));
         document.getElementById('out-subcat-back-btn')?.addEventListener('click', () => closeCategorySubcategoriesView('out'));
+        let indiaSubcatSearchTimer = null;
         document.getElementById('india-subcat-card-search')?.addEventListener('input', () => {
-            if (state.indiaActiveCategory) renderSubcategoryCardsList('india', state.indiaActiveCategory);
+            clearTimeout(indiaSubcatSearchTimer);
+            indiaSubcatSearchTimer = setTimeout(() => {
+                if (state.indiaActiveCategory) renderSubcategoryCardsList('india', state.indiaActiveCategory);
+            }, 180);
         });
+        let outSubcatSearchTimer = null;
         document.getElementById('out-subcat-card-search')?.addEventListener('input', () => {
-            if (state.outActiveCategory) renderSubcategoryCardsList('out', state.outActiveCategory);
+            clearTimeout(outSubcatSearchTimer);
+            outSubcatSearchTimer = setTimeout(() => {
+                if (state.outActiveCategory) renderSubcategoryCardsList('out', state.outActiveCategory);
+            }, 180);
         });
         document.getElementById('bm-lock-view-plan-btn')?.addEventListener('click', () => {
             const modalEl = document.getElementById('bmSubscriptionLockModal');
