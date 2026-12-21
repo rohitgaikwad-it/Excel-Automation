@@ -446,7 +446,6 @@
         }
         #bm-app-shell > .container-fluid {
             position: relative;
-            z-index: 1;
             max-width: 1580px;
         }
 
@@ -3979,17 +3978,28 @@
             .bm-animated-frame,
             .bm-animated-frame::before,
             .bm-animated-frame::after,
-            .bm-card-stagger {
+            .bm-card-stagger,
+            .bm-home-sticker,
+            .bm-viz-hub-ring,
+            .bm-viz-hub-ring::before,
+            .bm-viz-hub-ring::after,
+            .bm-ov-ship,
+            .bm-ov-plane,
+            .bm-settings-yellow-dot,
+            .bm-auth-card,
+            .bm-auth-card::before {
                 animation: none !important;
                 transition: none !important;
             }
             .top-navbar {
                 padding: 8px 12px;
             }
+            .bm-mobile-sidebar-btn,
             .bm-mobile-sidebar-btn.is-available {
-                display: inline-flex;
+                display: inline-flex !important;
             }
             #bm-sidebar {
+                display: block !important;
                 position: fixed !important;
                 top: 0;
                 left: 0;
@@ -3997,16 +4007,19 @@
                 width: 280px;
                 max-width: 85vw;
                 min-height: 100vh;
-                z-index: 1055;
+                z-index: 1060 !important;
                 overflow-y: auto;
                 -webkit-overflow-scrolling: touch;
                 transform: translateX(-105%);
-                transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+                transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
                 box-shadow: 12px 0 36px rgba(2, 6, 23, 0.45);
                 padding-top: 14px;
+                padding-bottom: 24px;
+                visibility: hidden;
             }
             #bm-sidebar.bm-drawer-open {
                 transform: translateX(0);
+                visibility: visible;
             }
             #bm-main-content {
                 padding: 14px 12px !important;
@@ -4924,6 +4937,21 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="toggleMobileSidebar(false)" aria-label="Close navigation">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
+                </div>
+                <!-- HOME MOBILE NAVIGATION -->
+                <div id="nav-home-mobile-container" style="display: none;">
+                    <div class="kpi-title mb-2 px-2 text-primary fw-bold"><i class="fa-solid fa-compass me-1"></i> SECTIONS</div>
+                    <div class="nav flex-column nav-pills" id="dashboard-nav-home-mobile">
+                        <a class="nav-link active" onclick="switchSection('home')"><i class="fa-solid fa-house"></i>Home</a>
+                        <a class="nav-link" onclick="switchSection('india')"><i class="fa-solid fa-flag"></i>India Ideas</a>
+                        <a class="nav-link" onclick="switchSection('out_of_india')"><i class="fa-solid fa-earth-americas"></i>Global Ideas</a>
+                        <a class="nav-link" onclick="switchSection('gdp')"><i class="fa-solid fa-landmark"></i>GDP Sectors</a>
+                        <a class="nav-link" onclick="switchSection('import_export')"><i class="fa-solid fa-ship"></i>Import &amp; Export</a>
+                        <a class="nav-link" onclick="switchSection('automation')"><i class="fa-solid fa-file-excel"></i>Automation</a>
+                        <a class="nav-link" onclick="window.AuthPortal && window.AuthPortal.openAccountPage('page_user_profile')"><i class="fa-solid fa-id-card"></i>My Profile</a>
+                        <a class="nav-link d-none" id="bm-mob-drawer-admin" onclick="switchSection('admin')"><i class="fa-solid fa-user-shield"></i>Admin Console</a>
+                        <a class="nav-link d-none" id="bm-mob-drawer-superadmin" onclick="switchSection('superadmin')"><i class="fa-solid fa-crown"></i>Super Admin</a>
+                    </div>
                 </div>
                 <!-- INDIA NAVIGATION -->
                 <div id="nav-india-container">
@@ -8739,7 +8767,17 @@
             if (sidebarEl) {
                 sidebarEl.classList.toggle('d-none', isHome);
                 sidebarEl.classList.toggle('d-md-block', !isHome);
-                sidebarEl.style.display = isHome ? 'none' : '';
+                sidebarEl.style.display = (isHome && window.innerWidth > 767.98) ? 'none' : '';
+            }
+            const homeMobNav = document.getElementById('nav-home-mobile-container');
+            if (homeMobNav) {
+                homeMobNav.style.display = isHome ? 'block' : 'none';
+                const admSecBtn = document.getElementById('sec-btn-admin');
+                const saSecBtn = document.getElementById('sec-btn-superadmin');
+                const mobAdm = document.getElementById('bm-mob-drawer-admin');
+                const mobSa = document.getElementById('bm-mob-drawer-superadmin');
+                if (mobAdm && admSecBtn) mobAdm.classList.toggle('d-none', admSecBtn.classList.contains('d-none'));
+                if (mobSa && saSecBtn) mobSa.classList.toggle('d-none', saSecBtn.classList.contains('d-none'));
             }
             const mobileToggleBtn = document.getElementById('bm-mobile-sidebar-toggle');
             if (mobileToggleBtn) {
@@ -8884,17 +8922,19 @@
             const targetPage = document.getElementById(pageId);
             if (targetPage) {
                 targetPage.style.display = 'block';
-                void targetPage.offsetWidth;
-                targetPage.classList.add('bm-page-enter');
-                targetPage.querySelectorAll('.dash-card').forEach((card, idx) => {
-                    card.classList.remove('bm-card-stagger');
-                    card.style.animationDelay = '';
-                    if (idx < 8) {
-                        void card.offsetWidth;
-                        card.style.animationDelay = `${idx * 35}ms`;
-                        card.classList.add('bm-card-stagger');
-                    }
-                });
+                if (window.innerWidth > 767.98) {
+                    void targetPage.offsetWidth;
+                    targetPage.classList.add('bm-page-enter');
+                    targetPage.querySelectorAll('.dash-card').forEach((card, idx) => {
+                        card.classList.remove('bm-card-stagger');
+                        card.style.animationDelay = '';
+                        if (idx < 8) {
+                            void card.offsetWidth;
+                            card.style.animationDelay = `${idx * 35}ms`;
+                            card.classList.add('bm-card-stagger');
+                        }
+                    });
+                }
             }
 
             // Update active link in relevant nav container
