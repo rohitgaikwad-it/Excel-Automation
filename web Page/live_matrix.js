@@ -1595,12 +1595,15 @@
                 .filter(c => sectorFilter === 'All' || (c.economic_sector || '') === sectorFilter)
                 .slice()
                 .sort((a, b) => String(a.category || '').localeCompare(String(b.category || '')))
-                .map(c => ({
-                    value: c.category,
-                    label: c.locked
-                        ? `${c.category} (Locked)`
-                        : `${c.category} (${fmtNum(c.authorized_ideas_count ?? c.total_ideas ?? 0)})`,
-                }));
+                .map(c => {
+                    const cnt = c.locked ? 0 : Number(c.authorized_ideas_count ?? c.total_ideas ?? 0);
+                    return {
+                        value: c.category,
+                        count: cnt,
+                        sector: c.economic_sector || '',
+                        label: c.locked ? `${c.category} (Locked)` : `${c.category} (${fmtNum(cnt)})`,
+                    };
+                });
             cfg.picker.setCategories(pickerCats);
         }
 
