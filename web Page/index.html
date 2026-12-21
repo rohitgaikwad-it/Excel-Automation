@@ -5482,8 +5482,18 @@
                     <div class="slicer-toolbar mb-4">
                         <div class="row g-2 align-items-end">
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold text-muted" for="india-cat-card-search">Search Categories</label>
-                                <input type="text" class="form-control form-control-sm" id="india-cat-card-search" placeholder="Search category or economic sector...">
+                                <label class="form-label small fw-bold text-muted" for="india-cat-card-btn">Search / Select Category</label>
+                                <div class="dropdown subcat-dropdown" id="india-cat-card-dropdown">
+                                    <input type="hidden" id="india-cat-card-value" value="All">
+                                    <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="india-cat-card-btn" aria-expanded="false">
+                                        All Categories
+                                    </button>
+                                    <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="india-cat-card-menu" aria-labelledby="india-cat-card-btn">
+                                        <input type="text" class="form-control form-control-sm mb-2" id="india-cat-card-search" placeholder="Search category...">
+                                        <div class="small text-muted px-1 mb-1" id="india-cat-card-status">Loading categories...</div>
+                                        <div class="subcat-list-scroll" id="india-cat-card-list"></div>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold text-muted" for="india-cat-card-sector">Economic Sector</label>
@@ -6074,8 +6084,18 @@
                     <div class="slicer-toolbar mb-4">
                         <div class="row g-2 align-items-end">
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold text-muted" for="out-cat-card-search">Search Categories</label>
-                                <input type="text" class="form-control form-control-sm" id="out-cat-card-search" placeholder="Search global category or economic sector...">
+                                <label class="form-label small fw-bold text-muted" for="out-cat-card-btn">Search / Select Category</label>
+                                <div class="dropdown subcat-dropdown" id="out-cat-card-dropdown">
+                                    <input type="hidden" id="out-cat-card-value" value="All">
+                                    <button class="form-select form-select-sm text-start text-truncate subcat-trigger-btn" type="button" id="out-cat-card-btn" aria-expanded="false">
+                                        All Categories
+                                    </button>
+                                    <div class="dropdown-menu p-2 shadow subcat-dropdown-menu" id="out-cat-card-menu" aria-labelledby="out-cat-card-btn">
+                                        <input type="text" class="form-control form-control-sm mb-2" id="out-cat-card-search" placeholder="Search global category...">
+                                        <div class="small text-muted px-1 mb-1" id="out-cat-card-status">Loading categories...</div>
+                                        <div class="subcat-list-scroll" id="out-cat-card-list"></div>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold text-muted" for="out-cat-card-sector">Economic Sector</label>

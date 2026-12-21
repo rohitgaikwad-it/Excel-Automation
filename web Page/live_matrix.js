@@ -1005,6 +1005,24 @@
         listId: 'subsec-out-cat-list',
     });
 
+    const indiaCatCardsPicker = createCategoryPicker({
+        hiddenId: 'india-cat-card-value',
+        btnId: 'india-cat-card-btn',
+        menuId: 'india-cat-card-menu',
+        searchId: 'india-cat-card-search',
+        statusId: 'india-cat-card-status',
+        listId: 'india-cat-card-list',
+    });
+
+    const outCatCardsPicker = createCategoryPicker({
+        hiddenId: 'out-cat-card-value',
+        btnId: 'out-cat-card-btn',
+        menuId: 'out-cat-card-menu',
+        searchId: 'out-cat-card-search',
+        statusId: 'out-cat-card-status',
+        listId: 'out-cat-card-list',
+    });
+
     const indiaSubPicker = createSubcategoryPicker({
         hiddenId: 'explorer-filter-sub',
         btnId: 'explorer-sub-btn',
@@ -1568,19 +1586,30 @@
             }
         }
 
-        const q = (document.getElementById(cfg.searchId)?.value || '').trim().toLowerCase();
+        const selectedCategory = document.getElementById(cfg.categoryValueId)?.value || 'All';
         const sectorFilter = document.getElementById(cfg.sectorId)?.value || 'All';
         const sortBy = document.getElementById(cfg.sortId)?.value || 'ideas_desc';
+
+        if (cfg.picker) {
+            const pickerCats = (allCats || [])
+                .filter(c => sectorFilter === 'All' || (c.economic_sector || '') === sectorFilter)
+                .slice()
+                .sort((a, b) => String(a.category || '').localeCompare(String(b.category || '')))
+                .map(c => ({
+                    value: c.category,
+                    label: c.locked
+                        ? `${c.category} (Locked)`
+                        : `${c.category} (${fmtNum(c.authorized_ideas_count ?? c.total_ideas ?? 0)})`,
+                }));
+            cfg.picker.setCategories(pickerCats);
+        }
 
         let list = (allCats || []).slice();
         if (sectorFilter !== 'All') {
             list = list.filter(c => (c.economic_sector || '') === sectorFilter);
         }
-        if (q) {
-            list = list.filter(c =>
-                String(c.category || '').toLowerCase().includes(q) ||
-                String(c.economic_sector || '').toLowerCase().includes(q)
-            );
+        if (selectedCategory !== 'All') {
+            list = list.filter(c => (c.category || '') === selectedCategory);
         }
 
         const lim = getUserSubscriptionLimits();
@@ -1862,7 +1891,8 @@
             gridId: 'india-category-cards-grid',
             countId: 'india-cat-cards-count',
             subId: 'india-cat-cards-sub',
-            searchId: 'india-cat-card-search',
+            categoryValueId: 'india-cat-card-value',
+            picker: indiaCatCardsPicker,
             sectorId: 'india-cat-card-sector',
             sortId: 'india-cat-card-sort',
             scopeLabel: 'Indian',
@@ -1884,7 +1914,8 @@
             gridId: 'out-category-cards-grid',
             countId: 'out-cat-cards-count',
             subId: 'out-cat-cards-sub',
-            searchId: 'out-cat-card-search',
+            categoryValueId: 'out-cat-card-value',
+            picker: outCatCardsPicker,
             sectorId: 'out-cat-card-sector',
             sortId: 'out-cat-card-sort',
             scopeLabel: 'Global',
@@ -5710,17 +5741,23 @@
         });
     }
 
-    function bindCategoryCardsFilterControls(prefix, renderFn) {
-        const searchEl = document.getElementById(`${prefix}-cat-card-search`);
+    function bindCategoryCardsFilterControls(prefix, renderFn, picker) {
+        const catValEl = document.getElementById(`${prefix}-cat-card-value`);
         const sectorEl = document.getElementById(`${prefix}-cat-card-sector`);
         const sortEl = document.getElementById(`${prefix}-cat-card-sort`);
         const clearEl = document.getElementById(`${prefix}-cat-card-clear`);
-        if (searchEl) searchEl.addEventListener('input', () => renderFn());
-        if (sectorEl) sectorEl.addEventListener('change', () => renderFn());
+        if (picker) picker.bindEvents();
+        if (catValEl) catValEl.addEventListener('change', () => renderFn());
+        if (sectorEl) {
+            sectorEl.addEventListener('change', () => {
+                if (picker) picker.setValue('All', true);
+                renderFn();
+            });
+        }
         if (sortEl) sortEl.addEventListener('change', () => renderFn());
         if (clearEl) {
             clearEl.addEventListener('click', () => {
-                if (searchEl) searchEl.value = '';
+                if (picker) picker.setValue('All', true);
                 if (sectorEl) sectorEl.value = 'All';
                 if (sortEl) sortEl.value = 'ideas_desc';
                 renderFn();
@@ -5852,8 +5889,8 @@
             renderLatestOutIdeaCard(state.outStats, state.outLatestIdx + 1);
         });
 
-        bindCategoryCardsFilterControls('india', renderIndiaCategoryCards);
-        bindCategoryCardsFilterControls('out', renderOutCategoryCards);
+        bindCategoryCardsFilterControls('india', renderIndiaCategoryCards, indiaCatCardsPicker);
+        bindCategoryCardsFilterControls('out', renderOutCategoryCards, outCatCardsPicker);
         document.getElementById('india-subcat-back-btn')?.addEventListener('click', () => closeCategorySubcategoriesView('india'));
         document.getElementById('out-subcat-back-btn')?.addEventListener('click', () => closeCategorySubcategoriesView('out'));
         document.getElementById('india-subcat-card-search')?.addEventListener('input', () => {
