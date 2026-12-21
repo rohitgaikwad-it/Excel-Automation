@@ -1301,10 +1301,11 @@
         if (!u) return;
 
         const roleDisplay = (u.role === 'super_admin') ? 'SUPER ADMIN' : (u.role === 'admin' ? 'ADMIN' : 'USER');
+        const shortRole = (u.role === 'super_admin') ? 'SA' : roleDisplay;
         const setTxt = (id, t) => { const e = document.getElementById(id); if (e) e.textContent = t; };
         const displayName = u.full_name || u.email.split('@')[0];
         setTxt('bm-user-name-label', displayName);
-        setTxt('bm-user-role-badge', roleDisplay);
+        setTxt('bm-user-role-badge', shortRole);
         setTxt('bm-menu-full-name', u.full_name || 'Business Matrix Member');
         setTxt('bm-menu-email', u.email);
         setTxt('bm-mob-sheet-name', u.full_name || displayName);

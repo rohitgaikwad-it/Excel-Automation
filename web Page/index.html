@@ -4068,12 +4068,39 @@
                 cursor: pointer;
             }
         }
+        #bm-user-menu-btn {
+            padding: 3px 9px 3px 5px !important;
+            gap: 6px !important;
+            font-size: 0.78rem;
+            max-width: 185px;
+        }
+        #bm-user-name-label {
+            max-width: 92px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #bm-user-role-badge {
+            font-size: 0.6rem;
+            padding: 2px 5px;
+            color: #0f172a !important;
+        }
         #bm-user-role-badge.bg-light {
             color: #0f172a !important;
         }
         @media (min-width: 992px) {
             .bm-header-top {
                 flex-wrap: nowrap;
+                gap: 10px;
+            }
+            .bm-subnav-bar {
+                gap: 4px;
+            }
+            .bm-subnav-bar .section-pill-btn {
+                padding: 6px 10px;
+                font-size: 0.79rem;
+                white-space: nowrap;
+                flex-shrink: 0;
             }
             #bm-navbar-user-slot {
                 flex-shrink: 0;
