@@ -4432,6 +4432,21 @@
         return Boolean(narrow || mobileUa);
     }
 
+    function _inlineImageElementToDataUrl(imgEl) {
+        try {
+            if (!imgEl || !imgEl.complete || !imgEl.naturalWidth || !imgEl.naturalHeight) return null;
+            const c = document.createElement('canvas');
+            c.width = imgEl.naturalWidth;
+            c.height = imgEl.naturalHeight;
+            const ctx = c.getContext('2d');
+            if (!ctx) return null;
+            ctx.drawImage(imgEl, 0, 0);
+            return c.toDataURL('image/png');
+        } catch (_) {
+            return null;
+        }
+    }
+
     function downloadMobilePrintDocument(sourceNode, filenamePrefix) {
         if (!sourceNode) return false;
         try {
@@ -4455,13 +4470,29 @@
                 } catch (_) {}
             });
 
+            // Inline images (including Knowletive print watermark background) so offline/content:// viewers show them
+            const origImgs = Array.from(sourceNode.querySelectorAll('img'));
+            const cloneImgs = Array.from(clone.querySelectorAll('img'));
             const origin = (window.location && window.location.origin && window.location.origin !== 'null')
                 ? window.location.origin
                 : '';
-            if (origin) {
-                clone.querySelectorAll('img[src^="/"]').forEach(img => {
-                    img.setAttribute('src', origin + img.getAttribute('src'));
-                });
+            cloneImgs.forEach((cImg, idx) => {
+                const origImg = origImgs[idx];
+                const inlined = _inlineImageElementToDataUrl(origImg);
+                if (inlined) {
+                    cImg.setAttribute('src', inlined);
+                } else if (origin) {
+                    const s = cImg.getAttribute('src') || '';
+                    if (s && !s.startsWith('data:') && !s.startsWith('http')) {
+                        cImg.setAttribute('src', s.startsWith('/') ? (origin + s) : (origin + '/' + s));
+                    }
+                }
+            });
+
+            // If sourceNode is #bm-dpr-print-mount, unwrap its innerHTML so #bm-dpr-print-mount { display: none; } never hides it
+            if (clone.id === 'bm-dpr-print-mount') {
+                clone.removeAttribute('id');
+                clone.style.display = 'block';
             }
 
             const headParts = [];
@@ -4479,14 +4510,17 @@
 <title>${titleText}</title>
 ${headParts.join('\n')}
 <style>
-  body { background: #ffffff !important; color: #0f172a !important; padding: 16px !important; overflow-x: auto !important; }
+  body { background: #ffffff !important; color: #0f172a !important; padding: 12px !important; overflow-x: auto !important; }
   .page-view { display: block !important; }
-  .bm-dpr-sheet { box-shadow: none !important; margin: 0 auto 20px !important; max-width: 100% !important; }
+  #bm-dpr-print-mount { display: block !important; }
+  .bm-dpr-sheet { display: block !important; box-shadow: none !important; margin: 0 auto 18px !important; max-width: 100% !important; background: #ffffff !important; color: #0f172a !important; }
+  .bm-dpr-sheet-bg { display: flex !important; }
+  .bm-dpr-sheet-bg img { display: block !important; opacity: 0.14 !important; }
   .bm-mobile-bottom-nav, .bm-mobile-more-sheet, .bm-mobile-more-backdrop, .bm-scroll-top-btn, .bm-no-print, .bm-dpr-no-print { display: none !important; }
 </style>
 </head>
 <body>
-${clone.outerHTML}
+${clone.innerHTML ? (clone.tagName === 'DIV' && !clone.className ? clone.innerHTML : clone.outerHTML) : clone.outerHTML}
 </body>
 </html>`;
 
@@ -4507,6 +4541,10 @@ ${clone.outerHTML}
     }
 
     function printSingleDprPage(pageNum) {
+        const container = document.getElementById('dpr-print-pages-container');
+        if (container && !container.children.length && state.currentBlueprintData) {
+            renderDprPrintPages();
+        }
         const prevWrap = document.getElementById('dpr-print-preview-wrap');
         if (!prevWrap) {
             if (isMobilePrintEnv()) {
@@ -4544,6 +4582,10 @@ ${clone.outerHTML}
     }
 
     function printAllDprPages() {
+        const container = document.getElementById('dpr-print-pages-container');
+        if (container && !container.children.length && state.currentBlueprintData) {
+            renderDprPrintPages();
+        }
         const prevWrap = document.getElementById('dpr-print-preview-wrap');
         if (prevWrap) {
             prevWrap.classList.remove('bm-print-single-mode');
