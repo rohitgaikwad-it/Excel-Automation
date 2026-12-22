@@ -3323,6 +3323,9 @@
                 };
                 if (state.saManualSubcatMode) {
                     payload.allowed_subcategories = state.saSelectedSubcategories;
+                } else if (maxIdeas === 0) {
+                    // Explicit Unlimited Subcategories mode -> clear any previously locked subcategories
+                    payload.allowed_subcategories = [];
                 }
                 const saveRes = await apiFetch(`/api/superadmin/users/${uid}/subscription`, {
                     method: 'PUT',
